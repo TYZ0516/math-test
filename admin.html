@@ -233,12 +233,12 @@ function renderLive() {
     <div class="stat"><b>${fin}</b><span>已完成</span></div>
     <div class="stat"><b>${arr.length ? (totalAns / arr.length).toFixed(1) : 0}</b><span>平均已答題數</span></div>
     <div class="stat"><b>${totalAns ? pct(totalOk / totalAns) : '—'}</b><span>目前整體答對率</span></div>`;
-  let h = '<tr><th>座號</th><th class="l">姓名</th><th>進度</th><th>答對</th>' + QUESTIONS.map((q, i) => `<th title="${q.topic}">${i + 1}</th>`).join('') + '</tr>';
+  let h = '<tr><th>班級座號</th><th class="l">姓名</th><th>進度</th><th>答對</th>' + QUESTIONS.map((q, i) => `<th title="${q.topic}">${i + 1}</th>`).join('') + '</tr>';
   h += arr.map(s => {
     const n = Object.keys(s.answers).length, ok = Object.values(s.answers).filter(x => x.c === 0).length;
     const isFin = s.progress.finished || n === 15;
     const idle = control.status === 'running' && !isFin && s.progress.at && t - s.progress.at > 180000;
-    const tags = (s.dup ? '<span class="tag dup">座號重複</span>' : '') + (isFin ? '<span class="tag fin">完成</span>' : '') + (idle ? `<span class="tag idle">${Math.floor((t - s.progress.at) / 60000)} 分鐘沒動作</span>` : '');
+    const tags = (s.dup ? '<span class="tag dup">班級座號重複</span>' : '') + (isFin ? '<span class="tag fin">完成</span>' : '') + (idle ? `<span class="tag idle">${Math.floor((t - s.progress.at) / 60000)} 分鐘沒動作</span>` : '');
     const cells = QUESTIONS.map(q => {
       const a = s.answers[q.id];
       if (a) return `<td><span class="cell ${a.c === 0 ? 'ok' : 'bad'}">${a.c === 0 ? '✓' : LET[a.c]}</span></td>`;
@@ -310,7 +310,7 @@ document.addEventListener('keydown', e => {
 // ---------- 匯出 ----------
 $('csvBtn').onclick = () => {
   const arr = list();
-  const head = ['座號', '姓名', '已答', '答對', ...QUESTIONS.map((q, i) => `第${i + 1}題(${q.topic})`)];
+  const head = ['班級座號', '姓名', '已答', '答對', ...QUESTIONS.map((q, i) => `第${i + 1}題(${q.topic})`)];
   const rows = arr.map(s => [s.profile.seat, s.profile.name, Object.keys(s.answers).length,
     Object.values(s.answers).filter(x => x.c === 0).length,
     ...QUESTIONS.map(q => s.answers[q.id] ? (s.answers[q.id].c === 0 ? '✓' : LET[s.answers[q.id].c]) : '')]);
