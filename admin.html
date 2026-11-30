@@ -83,7 +83,9 @@ else ['app', 'auth', 'database'].forEach(n => document.write('<script src="https
   #rv .rmeta{font-size:20px;color:var(--dim)}
   /* 白板 */
   #t-rev{position:relative}
-  #t-rev.wb-on{padding-bottom:190px}
+  #t-rev.wb-on{padding-bottom:190px;min-height:calc(100vh - 150px)}
+  #t-rev.wb-on .ro{display:none} /* 白板時只留題目，其餘空白給老師計算、講解 */
+  #t-rev.wb-on #rv .rq{margin-bottom:0}
   #wbCanvas{position:absolute;left:0;top:0;z-index:2;pointer-events:none;touch-action:none;display:none}
   #t-rev.wb-on #wbCanvas{display:block;pointer-events:auto;cursor:crosshair}
   #t-rev.wb-on #wbCanvas.er{cursor:cell}
