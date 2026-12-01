@@ -44,6 +44,9 @@ else ['app', 'auth', 'database'].forEach(n => document.write('<script src="https
   .cell{display:inline-flex;align-items:center;justify-content:center;width:30px;height:30px;border-radius:5px;font-weight:800;font-size:14px;background:#eceef3;color:#a2a8b6}
   .cell.ok{background:var(--okbg);color:var(--ok)}
   .cell.bad{background:var(--badbg);color:var(--bad)}
+  .cell.dk{background:#ece4fb;color:#6a3fb5}
+  .dl.dk .b>div,#rv .ro.dk .b>div{background:#9b7bd1}
+  #rv .ro.dk .k{color:#6a3fb5;font-size:22px}
   .cell.now{outline:3px solid var(--acc);outline-offset:-3px;color:var(--acc)}
   .tag{font-size:12px;padding:2px 6px;border-radius:4px;margin-left:4px}
   .tag.idle{background:#ffe9d6;color:var(--warn)}
@@ -141,7 +144,7 @@ else ['app', 'auth', 'database'].forEach(n => document.write('<script src="https
     <div class="panel" id="t-live">
       <div class="stats" id="stats"></div>
       <div class="scroll"><table id="grid"></table></div>
-      <p class="hint">綠 ✓＝答對；紅色字母＝學生選的錯誤選項（對照「題目分析」裡的 B／C／D，學生手機上的選項順序是打亂的）；藍框＝正在作答的題目；超過 3 分鐘沒有動作會標橘色。</p>
+      <p class="hint">綠 ✓＝答對；紫色 ？＝學生按「不會」；紅色字母＝學生選的錯誤選項（對照「題目分析」裡的 B／C／D，學生手機上的選項順序是打亂的）；藍框＝正在作答的題目；超過 3 分鐘沒有動作會標橘色。</p>
     </div>
     <div class="panel hidden" id="t-ana">
       <h3 style="margin-top:0">各項目答對率</h3>
@@ -196,7 +199,7 @@ if (window.DEMO_MODE) $('demoBar').classList.remove('hidden');
 
 let control = { status: 'waiting' }, students = {}, offset = 0, tab = 'live', rvOrder = 'rate', rvIdx = 0, rvShow = false, listening = false;
 const now = () => Date.now() + offset;
-const LET = 'ABCD';
+const LET = 'ABCD', DK = 4; // 答案代碼 4 ＝ 學生按「不會」
 
 db.ref('.info/serverTimeOffset').on('value', s => offset = s.val() || 0);
 
@@ -250,7 +253,7 @@ function list() {
 }
 function qStats(arr) {
   return QUESTIONS.map((q, i) => {
-    const cnt = [0, 0, 0, 0]; let n = 0;
+    const cnt = [0, 0, 0, 0, 0]; let n = 0; // cnt[4]＝不會
     arr.forEach(s => { const a = s.answers[q.id]; if (a) { cnt[a.c]++; n++; } });
     return { q, i, cnt, n, rate: n ? cnt[0] / n : null };
   });
@@ -288,7 +291,7 @@ function renderLive() {
     const tags = (s.dup ? '<span class="tag dup">班級座號重複</span>' : '') + (isFin ? '<span class="tag fin">完成</span>' : '') + (idle ? `<span class="tag idle">${Math.floor((t - s.progress.at) / 60000)} 分鐘沒動作</span>` : '');
     const cells = QUESTIONS.map(q => {
       const a = s.answers[q.id];
-      if (a) return `<td><span class="cell ${a.c === 0 ? 'ok' : 'bad'}">${a.c === 0 ? '✓' : LET[a.c]}</span></td>`;
+      if (a) return a.c === DK ? '<td><span class="cell dk" title="不會">？</span></td>' : `<td><span class="cell ${a.c === 0 ? 'ok' : 'bad'}">${a.c === 0 ? '✓' : LET[a.c]}</span></td>`;
       if (!isFin && s.progress.cur === q.id && control.status === 'running') return '<td><span class="cell now">…</span></td>';
       return '<td><span class="cell">·</span></td>';
     }).join('');
@@ -312,7 +315,8 @@ function renderAna() {
       <div class="top"><span class="rate" style="color:${x.rate == null ? 'var(--dim)' : x.rate < .4 ? 'var(--bad)' : x.rate < .7 ? 'var(--warn)' : 'var(--ok)'}">${pct(x.rate)}</span>
         <b>第 ${x.i + 1} 題</b><span class="hint">${x.q.topic}・${ROOMS[x.q.room].name}・作答 ${x.n} 人</span></div>
       <div class="stem">${x.q.stem}</div>
-      <div class="dist">${x.q.opts.map((o, k) => `<div class="dl ${k === 0 ? 'c' : ''}"><span>${LET[k]}. ${o}${k === 0 ? ' ✓' : ''}</span><span class="b"><div style="width:${x.n ? x.cnt[k] / x.n * 100 : 0}%"></div></span><span>${x.cnt[k]} 人</span>${k && x.cnt[k] ? `<span class="why">↳ ${x.q.why[k]}</span>` : ''}</div>`).join('')}</div>
+      <div class="dist">${x.q.opts.map((o, k) => `<div class="dl ${k === 0 ? 'c' : ''}"><span>${LET[k]}. ${o}${k === 0 ? ' ✓' : ''}</span><span class="b"><div style="width:${x.n ? x.cnt[k] / x.n * 100 : 0}%"></div></span><span>${x.cnt[k]} 人</span>${k && x.cnt[k] ? `<span class="why">↳ ${x.q.why[k]}</span>` : ''}</div>`).join('')}
+        <div class="dl dk"><span>？ 不會</span><span class="b"><div style="width:${x.n ? x.cnt[DK] / x.n * 100 : 0}%"></div></span><span>${x.cnt[DK]} 人</span></div></div>
     </div>`).join('');
   $('qlist').querySelectorAll('.qa').forEach(el => el.onclick = () => {
     rvOrder = 'num'; rvIdx = +el.dataset.i; rvShow = false;
@@ -341,7 +345,9 @@ function renderRev() {
         <span class="k">${LET[k]}</span><span>${o}</span>
         <span class="b"><div style="width:${x.cnt[k] / max * 100}%"></div><span class="n">${x.cnt[k]}</span></span>
         ${rvShow && k && x.cnt[k] ? `<span class="why">常見錯誤：${x.q.why[k]}</span>` : ''}
-      </div>`).join('')}`;
+      </div>`).join('')}
+    <div class="ro dk"><span class="k">？</span><span>不會</span>
+      <span class="b"><div style="width:${x.cnt[DK] / max * 100}%"></div><span class="n">${x.cnt[DK]}</span></span></div>`;
   $('rvPrev').onclick = () => { rvIdx = Math.max(0, pos - 1); rvShow = false; renderRev(); };
   $('rvNext').onclick = () => { rvIdx = Math.min(14, pos + 1); rvShow = false; renderRev(); };
   $('rvAns').onclick = () => { rvShow = !rvShow; renderRev(); };
@@ -528,7 +534,7 @@ $('csvBtn').onclick = () => {
   const head = ['班級座號', '姓名', '已答', '答對', ...QUESTIONS.map((q, i) => `第${i + 1}題(${q.topic})`)];
   const rows = arr.map(s => [s.profile.seat, s.profile.name, Object.keys(s.answers).length,
     Object.values(s.answers).filter(x => x.c === 0).length,
-    ...QUESTIONS.map(q => s.answers[q.id] ? (s.answers[q.id].c === 0 ? '✓' : LET[s.answers[q.id].c]) : '')]);
+    ...QUESTIONS.map(q => s.answers[q.id] ? (s.answers[q.id].c === 0 ? '✓' : s.answers[q.id].c === DK ? '不會' : LET[s.answers[q.id].c]) : '')]);
   const csv = '﻿' + [head, ...rows].map(r => r.map(v => `"${String(v).replace(/"/g, '""')}"`).join(',')).join('\r\n');
   const a = document.createElement('a');
   a.href = URL.createObjectURL(new Blob([csv], { type: 'text/csv' }));

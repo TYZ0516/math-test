@@ -69,7 +69,9 @@ else ['app', 'auth', 'database'].forEach(n => document.write('<script src="https
   .opt.bad{border-color:var(--bad);background:#4f2030}
   .row{display:flex;gap:10px;margin:4px}
   .row .btn{margin-top:10px}
-  .row .ghost{flex:0 0 34%}
+  .row .ghost{flex:0 0 27%}
+  .btn.ghost.dk{color:#b58cff;border-color:#6d5a99}
+  .btn.ghost.dk.arm{background:#6d5a99;color:#fff;border-style:solid;font-weight:700}
   .banner{position:fixed;inset:0;background:rgba(10,6,20,.88);display:flex;flex-direction:column;align-items:center;justify-content:center;z-index:5;font-size:26px;color:var(--gold);text-shadow:3px 3px 0 #000;letter-spacing:3px}
   .banner small{font-size:15px;color:var(--dim);margin-top:10px;letter-spacing:1px;text-shadow:none}
   .hidden{display:none!important}
@@ -105,7 +107,7 @@ else ['app', 'auth', 'database'].forEach(n => document.write('<script src="https
     <div class="wait-mon" id="waitMon"></div>
     <div class="card px">
       <p style="font-size:18px;margin:4px 0">等老師開啟地下城大門…</p>
-      <p style="color:var(--dim);font-size:14px;line-height:1.7">・共 5 間房、15 題，時間 <span id="durTxt"></span> 分鐘<br>・每題<b style="color:var(--gold)">只能作答一次</b>，選好後按「確定出招」<br>・不會的可以「先跳過」，最後會再出現<br>・請準備計算紙</p>
+      <p style="color:var(--dim);font-size:14px;line-height:1.7">・共 5 間房、15 題，時間 <span id="durTxt"></span> 分鐘<br>・每題<b style="color:var(--gold)">只能作答一次</b>，選好後按「確定出招」<br>・想一下再回來的可以「暫時跳過」，全部做完一輪後會再出現<br>・真的不會就按「不會」，直接回報給老師，不用亂猜<br>・請準備計算紙</p>
     </div>
   </section>
 
@@ -122,7 +124,8 @@ else ['app', 'auth', 'database'].forEach(n => document.write('<script src="https
     <div class="q px"><div class="qno" id="qno"></div><div id="stem"></div></div>
     <div class="opts" id="opts"></div>
     <div class="row">
-      <button class="btn ghost" id="skipBtn">先跳過</button>
+      <button class="btn ghost" id="skipBtn">暫時跳過</button>
+      <button class="btn ghost dk" id="dkBtn">不會</button>
       <button class="btn" id="goBtn" disabled>確定出招</button>
     </div>
     <div class="err" id="playErr"></div>
@@ -249,7 +252,7 @@ function nextQ(first) {
     perm = shuffled(cur.opts.length, hash(uid + cur.id));
     $('opts').innerHTML = perm.map((oi, di) => `<button class="opt" data-d="${di}"><span class="k">${'ABCD'[di]}</span><span>${cur.opts[oi]}</span></button>`).join('');
     $('opts').querySelectorAll('.opt').forEach(b => b.onclick = () => pick(+b.dataset.d));
-    $('goBtn').disabled = true; $('skipBtn').disabled = queue.length <= 1; $('playErr').textContent = '';
+    $('goBtn').disabled = true; $('skipBtn').disabled = queue.length <= 1; dkReset(); $('dkBtn').disabled = false; $('playErr').textContent = '';
     base.child('students/' + uid + '/progress').update({ cur: cur.id, at: TS }).catch(() => {});
   };
   if (!first && cur.room !== prevRoom) banner(`第 ${cur.room + 1} 間・${room.name}`, cur.room === 4 ? '⚠️ 魔王出現了！' : '', render);
@@ -272,36 +275,54 @@ function pick(d) {
 
 $('skipBtn').onclick = () => {
   if (busy || queue.length <= 1) return;
+  dkReset();
   const s = getSkip().filter(id => id !== cur.id); s.push(cur.id); setSkip(s);
   queue.push(queue.shift()); cur = null; nextQ(true);
 };
 
-$('goBtn').onclick = async () => {
-  if (busy || picked < 0) return;
+// 「不會」：按一下變成確認狀態，3 秒內再按一次才送出（避免誤觸，每題只能回答一次）
+const DK = 4; // 答案代碼 4 ＝ 學生回報「不會」（0 是正解，1–3 是錯誤選項）
+let dkTimer = null;
+function dkReset() { clearTimeout(dkTimer); dkTimer = null; $('dkBtn').classList.remove('arm'); $('dkBtn').textContent = '不會'; }
+$('dkBtn').onclick = () => {
+  if (busy) return;
+  if (!dkTimer) {
+    $('dkBtn').classList.add('arm'); $('dkBtn').textContent = '確定不會？';
+    dkTimer = setTimeout(dkReset, 3000); return;
+  }
+  dkReset(); submit(DK);
+};
+
+$('goBtn').onclick = () => { if (picked >= 0) submit(perm[picked]); };
+
+async function submit(c) {
+  if (busy) return;
   if (timeUp()) { finish(); return; }
-  busy = true; $('goBtn').disabled = true; $('skipBtn').disabled = true;
-  const c = perm[picked], ok = c === 0;
+  busy = true; $('goBtn').disabled = true; $('skipBtn').disabled = true; $('dkBtn').disabled = true;
+  const ok = c === 0, dk = c === DK;
   try {
     await base.child('students/' + uid + '/answers/' + cur.id).set({ c, t: TS });
   } catch (e) {
     if (control.status !== 'running' || timeUp()) { finish(); return; }
     $('playErr').textContent = '送出失敗，請再按一次（' + (e.code || e.message) + '）';
-    busy = false; $('goBtn').disabled = false; return;
+    busy = false; $('goBtn').disabled = picked < 0; $('dkBtn').disabled = false; $('skipBtn').disabled = queue.length <= 1; return;
   }
   answers[cur.id] = { c };
   setSkip(getSkip().filter(id => id !== cur.id));
   const btns = $('opts').querySelectorAll('.opt');
-  btns[picked].classList.remove('sel'); btns[picked].classList.add(ok ? 'ok' : 'bad');
-  $('mon').className = 'mon ' + (ok ? 'hit' : 'miss');
+  if (!dk && picked >= 0) { btns[picked].classList.remove('sel'); btns[picked].classList.add(ok ? 'ok' : 'bad'); }
+  btns.forEach(b => b.disabled = true);
+  $('mon').className = 'mon ' + (dk ? '' : ok ? 'hit' : 'miss');
   const pop = $('pop'); pop.className = 'pop'; void pop.offsetWidth;
-  pop.innerHTML = ok ? `<span style="color:var(--gold)">命中！ +${cur.room === 4 ? 20 : 10} 💰</span>` : '<span style="color:var(--dim)">攻擊落空…</span>';
+  pop.innerHTML = dk ? '<span style="color:#b58cff">已回報「不會」👍</span>'
+    : ok ? `<span style="color:var(--gold)">命中！ +${cur.room === 4 ? 20 : 10} 💰</span>` : '<span style="color:var(--dim)">攻擊落空…</span>';
   pop.className = 'pop show';
   renderRoomState(); $('coin').textContent = coins();
   const n = Object.keys(answers).length;
   base.child('students/' + uid + '/progress').update({ done: n, at: TS }).catch(() => {});
   queue.shift();
-  setTimeout(() => nextQ(false), 900);
-};
+  setTimeout(() => nextQ(false), dk ? 1100 : 900);
+}
 
 function banner(title, sub, cb) {
   const b = $('banner'); b.innerHTML = title + (sub ? `<small>${sub}</small>` : ''); b.classList.remove('hidden');
