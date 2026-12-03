@@ -1,0 +1,94 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>地下城弓箭手・老師後台</title>
+<script src="config.js"></script>
+<script src="archer.js"></script>
+<script>
+window.DEMO = /[?&]demo\b/.test(location.search) || typeof firebaseConfig === 'undefined' || !firebaseConfig.apiKey || firebaseConfig.apiKey.indexOf('請貼上') >= 0;
+if (DEMO) ArcherMockFirebase();
+else ['app', 'auth', 'database'].forEach(n => document.write('<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-' + n + '-compat.js"><\/script>'));
+</script>
+<style>
+:root{--bg:#f4f5f8;--card:#fff;--line:#d8dbe3;--txt:#1d2433;--dim:#5f6779;--ok:#1f9d55;--okbg:#d9f5e3;--bad:#d64045;--badbg:#fde0e1;--acc:#2f6fdb;--warn:#e06c00}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--txt);font-family:"Noto Sans TC","PingFang TC","Microsoft JhengHei",sans-serif;font-size:16px}
+header{background:#1d2433;color:#fff;display:flex;align-items:center;gap:12px;padding:10px 18px;flex-wrap:wrap}
+header h1{font-size:18px;margin:0}header .sp{flex:1}
+header a{color:#fff}
+button{font:inherit;font-size:15px;padding:8px 14px;border-radius:6px;border:1px solid var(--line);background:#fff;color:var(--txt);cursor:pointer}
+button.pri{background:var(--acc);border-color:var(--acc);color:#fff;font-weight:700}
+main{padding:14px 18px 40px;max-width:1300px;margin:0 auto}
+.card{background:#fff;border:1px solid var(--line);border-radius:10px;padding:14px 16px;margin-bottom:14px}
+.kpis{display:flex;gap:12px;flex-wrap:wrap}.kpi{background:var(--bg);border-radius:8px;padding:8px 16px}.kpi b{display:block;font-size:24px}.kpi span{font-size:13px;color:var(--dim)}
+table{border-collapse:collapse;width:100%}
+th,td{border-bottom:1px solid var(--line);padding:7px 6px;text-align:center;white-space:nowrap}
+th{font-size:13px;color:var(--dim);font-weight:600}td.l,th.l{text-align:left}
+.lv{display:inline-flex;gap:3px}.lv i{width:26px;height:26px;border-radius:5px;display:inline-grid;place-items:center;font-style:normal;font-size:13px;font-weight:700;background:#eceef3;color:#a2a8b6}
+.lv i.d{background:var(--okbg);color:var(--ok)}.lv i.c{outline:3px solid var(--acc);outline-offset:-3px;color:var(--acc)}
+.tag{font-size:12px;padding:2px 6px;border-radius:4px;margin-left:4px}.tag.idle{background:#ffe9d6;color:var(--warn)}
+.bar{display:grid;grid-template-columns:220px 1fr 60px;gap:10px;align-items:center;margin:6px 0}
+.bar .b{height:16px;background:#e3e6ee;border-radius:4px;overflow:hidden}.bar .b>div{height:100%;background:var(--bad)}
+.hint{color:var(--dim);font-size:14px}
+.login{max-width:420px;margin:12vh auto;text-align:center}
+.demo{background:var(--bad);color:#fff;text-align:center;font-size:13px;padding:3px}
+.modal{position:fixed;inset:0;background:rgba(0,0,0,.45);display:flex;align-items:center;justify-content:center}.modal>div{background:#fff;border-radius:12px;padding:22px;max-width:420px}
+.hidden{display:none!important}
+</style>
+</head>
+<body>
+<div id="demoBar" class="demo hidden">示範模式：資料只存在這台裝置。另開分頁打開 archer.html?demo 就能模擬學生。</div>
+<header><h1>地下城弓箭手・老師後台</h1><span class="sp"></span><a href="archer.html?teach" target="_blank">開啟示範版（投影用）</a><button id="out" class="hidden">登出</button></header>
+<main id="main"><div class="card login"><h2>老師登入</h2><p class="hint">用 Firebase 安全規則裡的 Google 帳號登入</p><button class="pri" id="gin">用 Google 登入</button><p id="le" style="color:var(--bad)"></p></div></main>
+<div id="modal" class="modal hidden"><div><h3 style="margin-top:0">清空所有學生紀錄？</h3><p>學生的關卡進度會全部歸零，建議先匯出 CSV。</p><div style="display:flex;gap:10px;justify-content:flex-end"><button id="mNo">取消</button><button class="pri" id="mYes" style="background:var(--bad);border-color:var(--bad)">清空</button></div></div></div>
+<script>
+{
+const A = window.Archer, $ = s => document.querySelector(s);
+const esc = v => String(v ?? '').replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+if (DEMO) $('#demoBar').classList.remove('hidden');
+if (DEMO) document.querySelector('header a').href = 'archer.html?teach';
+firebase.initializeApp(firebaseConfig);
+const ref = firebase.database().ref('archer/players');
+let players = {}, listening = false;
+$('#gin').onclick = () => firebase.auth().signInWithPopup(new firebase.auth.GoogleAuthProvider()).catch(e => $('#le').textContent = '登入失敗：' + e.code);
+$('#out').onclick = () => firebase.auth().signOut().then(() => location.reload());
+firebase.auth().onAuthStateChanged(async u => {
+  if (!u || u.isAnonymous) return;
+  try { await ref.get(); } catch (e) { $('#le').textContent = (u.email || '這個帳號') + ' 沒有後台權限（請確認安全規則）'; firebase.auth().signOut(); return; }
+  $('#out').classList.remove('hidden');
+  if (!listening) { listening = true; ref.on('value', s => { players = s.val() || {}; render(); }); setInterval(render, 15000); }
+});
+function list() { return Object.entries(players).filter(([, p]) => p.profile).map(([id, p]) => ({ id, ...p })).sort((a, b) => a.profile.seat - b.profile.seat); }
+function render() {
+  const arr = list(), now = Date.now();
+  const errTot = {}; arr.forEach(p => Object.entries(p.err || {}).forEach(([k, v]) => errTot[k] = (errTot[k] || 0) + v));
+  const maxE = Math.max(1, ...Object.values(errTot));
+  const clear = A.LEVELS.map((_, i) => arr.filter(p => p.lv && p.lv[i] && p.lv[i].done).length);
+  $('#main').innerHTML = `
+  <div class="card"><div class="kpis"><div class="kpi"><b>${arr.length}</b><span>已進場</span></div>
+   ${A.LEVELS.map((L, i) => `<div class="kpi"><b>${clear[i]}</b><span>第 ${i + 1} 關過關・${L.name}</span></div>`).join('')}
+   <div class="kpi"><b>${(() => { const t = arr.reduce((a, p) => a + (p.tries || 0), 0), o = arr.reduce((a, p) => a + (p.ok || 0), 0); return t ? Math.round(o / t * 100) + '%' : '—'; })()}</b><span>全班命中率</span></div></div></div>
+  <div class="card"><div style="display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap"><h3 style="margin:0">學生進度</h3><div><button id="csv">匯出 CSV</button> <button id="clr">清空紀錄</button></div></div>
+   <table><tr><th>班級座號</th><th class="l">姓名</th><th>關卡（藍框＝目前）</th><th>命中 / 射擊</th><th class="l">最常犯的錯</th><th>最後動作</th></tr>
+   ${arr.map(p => { const top = Object.entries(p.err || {}).sort((a, b) => b[1] - a[1]).slice(0, 2);
+     const idle = p.at && now - p.at > 180000;
+     return `<tr><td><b>${esc(p.profile.seat)}</b></td><td class="l">${esc(p.profile.name)}</td>
+      <td><span class="lv">${A.LEVELS.map((L, i) => `<i class="${p.lv && p.lv[i] && p.lv[i].done ? 'd' : ''} ${p.cur === i ? 'c' : ''}" title="${L.name}">${p.lv && p.lv[i] && p.lv[i].done ? '✓' : i + 1}</i>`).join('')}</span></td>
+      <td>${p.ok || 0} / ${p.tries || 0}</td><td class="l">${top.map(([k, v]) => `${A.ERR[k] || k}（${v}）`).join('、') || '—'}</td>
+      <td>${p.at ? new Date(p.at).toLocaleTimeString('zh-TW', { hour: '2-digit', minute: '2-digit' }) : '—'}${idle ? `<span class="tag idle">${Math.floor((now - p.at) / 60000)} 分鐘沒動作</span>` : ''}</td></tr>`; }).join('') || '<tr><td colspan="6" class="hint" style="padding:24px">還沒有學生進場。學生網址：archer.html</td></tr>'}</table></div>
+  <div class="card"><h3 style="margin-top:0">全班的錯誤類型（每射錯一次算一次）</h3>
+   ${Object.keys(A.ERR).map(k => `<div class="bar"><span>${A.ERR[k]}</span><span class="b"><div style="width:${(errTot[k] || 0) / maxE * 100}%"></div></span><b>${errTot[k] || 0}</b></div>`).join('')}
+   <p class="hint">斜率顛倒、正負號多 → 回到第 1 關的數格子；點的正負號多 → 板書補 y − (−2) = y + 2；常數項多 → 補移項與分配律。</p></div>`;
+  $('#csv').onclick = () => {
+    const rows = [['班級座號', '姓名', ...A.LEVELS.map((L, i) => `第${i + 1}關${L.name}`), '命中', '射擊', ...Object.values(A.ERR)]];
+    arr.forEach(p => rows.push([p.profile.seat, p.profile.name, ...A.LEVELS.map((_, i) => p.lv && p.lv[i] && p.lv[i].done ? '過關(' + (p.lv[i].stars || 0) + '★)' : ''), p.ok || 0, p.tries || 0, ...Object.keys(A.ERR).map(k => (p.err || {})[k] || 0)]));
+    const csv = '﻿' + rows.map(r => r.map(v => `"${String(v).replace(/"/g, '""')}"`).join(',')).join('\r\n');
+    const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([csv], { type: 'text/csv' })); a.download = '地下城弓箭手.csv'; a.click(); };
+  $('#clr').onclick = () => { $('#modal').classList.remove('hidden'); $('#mNo').onclick = () => $('#modal').classList.add('hidden'); $('#mYes').onclick = async () => { $('#modal').classList.add('hidden'); await ref.remove(); }; };
+}
+}
+</script>
+</body>
+</html>

@@ -1,0 +1,261 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>地下城弓箭手・點斜式</title>
+<script src="config.js"></script>
+<script src="archer.js"></script>
+<script>
+window.TEACH = /[?&]teach\b/.test(location.search);
+window.DEMO = /[?&]demo\b/.test(location.search) || typeof firebaseConfig === 'undefined' || !firebaseConfig.apiKey || firebaseConfig.apiKey.indexOf('請貼上') >= 0;
+if (!TEACH) {
+  if (DEMO) ArcherMockFirebase();
+  else ['app', 'auth', 'database'].forEach(n => document.write('<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-' + n + '-compat.js"><\/script>'));
+}
+</script>
+<style>
+:root{--bg:#1b1430;--panel:#2a2140;--panel2:#372b55;--line:#5b4a85;--txt:#f5f0ff;--dim:#b9add6;--gold:#ffd166;--ok:#5ad17a;--bad:#ff6b6b;--acc:#7cc4ff}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+html,body{margin:0;background:var(--bg);color:var(--txt);font-family:"Noto Sans TC","PingFang TC","Microsoft JhengHei",sans-serif;font-size:17px}
+#app{max-width:560px;margin:0 auto;padding:10px 10px 40px}
+.px{border:3px solid var(--line);background:var(--panel);border-radius:3px}
+h1{font-size:23px;margin:8px 0 2px;text-align:center;color:var(--gold);text-shadow:3px 3px 0 #000;letter-spacing:2px}
+.sub{text-align:center;color:var(--dim);font-size:14px}
+.card{padding:14px;margin:10px 0}
+label{display:block;color:var(--dim);font-size:15px;margin:8px 0 4px}
+input{font:inherit;font-size:20px;padding:8px 10px;background:var(--bg);color:var(--txt);border:2px solid var(--line);border-radius:4px;outline:none;width:100%}
+input:focus{border-color:var(--acc)}
+.btn{display:inline-flex;align-items:center;justify-content:center;font:inherit;font-weight:700;font-size:18px;padding:10px 18px;min-height:48px;color:#1b1430;background:var(--gold);border:none;border-bottom:4px solid #b8862b;border-radius:4px;cursor:pointer}
+.btn:active{transform:translateY(2px);border-bottom-width:2px}
+.btn.g{background:var(--panel2);color:var(--txt);border-bottom-color:#241b3d}
+.btn.w{width:100%}
+.btn:disabled{opacity:.45}
+.err{color:var(--bad);min-height:22px;font-size:15px;margin-top:6px}
+.hidden{display:none!important}
+.demo{background:#e8575a;color:#fff;text-align:center;font-size:12px;padding:2px}
+/* 關卡地圖 */
+.lvl{display:grid;grid-template-columns:52px 1fr auto;gap:10px;align-items:center;padding:12px;margin:8px 0}
+.lvl .no{width:46px;height:46px;display:grid;place-items:center;background:var(--panel2);font-size:22px;font-weight:900;color:var(--gold);border-radius:3px}
+.lvl.lock{opacity:.45}.lvl.done .no{background:var(--ok);color:#1b1430}
+.lvl b{font-size:18px}.lvl .d{color:var(--dim);font-size:14px}
+.stars{color:var(--gold);letter-spacing:1px;font-size:14px}
+/* 遊戲 */
+.hud{display:flex;justify-content:space-between;align-items:center;gap:8px;padding:8px 10px;font-size:15px}
+.hud b{color:var(--gold)}
+.board{position:relative;margin:8px 0}
+.board svg{width:100%;height:auto;display:block;border:3px solid var(--line);border-radius:3px;touch-action:manipulation}
+.info{padding:10px 12px;font-size:17px;line-height:1.7}
+.info b{color:var(--gold)}
+.eq{display:flex;align-items:center;justify-content:center;flex-wrap:wrap;gap:5px;font-size:22px;padding:12px 6px}
+.eq input{width:52px;text-align:center;font-size:21px;padding:6px 2px}
+.eq input.m{width:74px}
+.sg{min-width:40px;height:44px;font:inherit;font-size:24px;font-weight:900;background:var(--panel2);color:var(--gold);border:2px solid var(--line);border-radius:4px;cursor:pointer}
+.step{display:flex;align-items:center;gap:8px;justify-content:space-between;padding:6px 4px;font-size:17px}
+.step .ctl{display:flex;align-items:center;gap:6px}
+.step .ctl b{min-width:96px;text-align:center;font-size:19px;color:var(--gold)}
+.step .pm{width:48px;height:44px;font-size:26px;font-weight:900;background:var(--panel2);color:var(--txt);border:2px solid var(--line);border-radius:4px;cursor:pointer}
+.slope{text-align:center;font-size:20px;padding:4px}
+.fb{padding:10px 12px;margin-top:8px;border-radius:3px;font-size:16px;line-height:1.6}
+.fb.ok{background:#1f4a32;border:2px solid var(--ok)}.fb.no{background:#4f2030;border:2px solid var(--bad)}
+.fr{display:inline-flex;flex-direction:column;vertical-align:middle;text-align:center;font-size:.8em;line-height:1.1;margin:0 .1em}
+.fr>span:first-child{border-bottom:2px solid currentColor;padding:0 .15em}
+.banner{position:fixed;inset:0;background:rgba(10,6,20,.9);display:flex;flex-direction:column;align-items:center;justify-content:center;z-index:9;color:var(--gold);font-size:28px;text-shadow:3px 3px 0 #000;text-align:center;padding:20px}
+.banner small{color:var(--dim);font-size:16px;text-shadow:none;margin-top:10px}
+@keyframes shoot{from{stroke-dashoffset:var(--len)}to{stroke-dashoffset:0}}
+.arrow{animation:shoot .7s linear forwards}
+@keyframes boom{0%{opacity:1;transform:scale(1)}50%{opacity:1;transform:scale(1.6)}100%{opacity:0;transform:scale(.2)}}
+.dead{animation:boom .6s .65s forwards;transform-box:fill-box;transform-origin:center}
+@keyframes dodge{50%{transform:translateY(-14px)}}
+.dodge{animation:dodge .4s .7s 2;transform-box:fill-box}
+@keyframes bob{50%{transform:translateY(-3px)}}
+.mon{animation:bob 1.2s ease-in-out infinite;transform-box:fill-box}
+/* 老師示範版 */
+body.teach{font-size:22px}
+body.teach #app{max-width:1400px}
+body.teach .tw{display:grid;grid-template-columns:minmax(0,620px) minmax(0,1fr);gap:18px;align-items:start}
+body.teach .info{font-size:24px}body.teach .eq{font-size:30px}body.teach .eq input{width:72px;font-size:28px}body.teach .eq input.m{width:100px}
+body.teach .sg{min-width:54px;height:58px;font-size:30px}
+body.teach .step{font-size:24px}body.teach .step .ctl b{font-size:26px;min-width:140px}body.teach .step .pm{width:62px;height:58px;font-size:32px}
+body.teach .slope{font-size:28px}body.teach .fb{font-size:22px}body.teach .btn{font-size:24px;min-height:60px}
+.demo-steps{padding:14px}.demo-steps ol{margin:6px 0 10px;padding-left:28px;line-height:1.8}
+.demo-steps li{margin:6px 0}
+.chips{display:flex;flex-wrap:wrap;gap:8px;margin:8px 0}
+.chip{font:inherit;font-size:20px;padding:8px 16px;background:var(--panel2);color:var(--txt);border:2px solid var(--line);border-radius:4px;cursor:pointer}
+.chip.on{background:var(--gold);color:#1b1430;border-color:var(--gold);font-weight:700}
+@media(max-width:900px){body.teach .tw{grid-template-columns:1fr}}
+</style>
+</head>
+<body>
+<div id="demoBar" class="demo hidden">示範模式（沒有連 Firebase，資料只存在這台裝置）</div>
+<div id="app"><p class="sub" style="margin-top:40vh">載入中…</p></div>
+<div id="banner" class="banner hidden"></div>
+<script>
+{
+const A = window.Archer, $ = s => document.querySelector(s), app = $('#app');
+const esc = v => String(v ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+if (TEACH) document.body.classList.add('teach');
+if (DEMO && !TEACH) $('#demoBar').classList.remove('hidden');
+
+let db = null, me = null, uid = null, st = null; // st：玩家紀錄
+let P = null, round = 0, lv = 0, triedThis = false, busy = false, ans = {}, demoK = 0;
+
+/* ---------- 啟動 ---------- */
+if (TEACH) { st = blankState(); lv = 0; teachHome(); }
+else {
+  firebase.initializeApp(firebaseConfig);
+  db = firebase.database().ref('archer/players');
+  firebase.auth().onAuthStateChanged(async u => {
+    if (!u) { firebase.auth().signInAnonymously().catch(e => app.innerHTML = `<p class="err">連線失敗，請重新整理（${esc(e.code)}）</p>`); return; }
+    if (uid) return; uid = u.uid;
+    const s = (await db.child(uid).get()).val();
+    st = Object.assign(blankState(), s || {});
+    if (st.profile) showMap(); else showLogin();
+  });
+}
+function blankState() { return { lv: {}, tries: 0, ok: 0, err: {} }; }
+function persist(extra) { if (TEACH || !db) return; st.at = firebase.database.ServerValue.TIMESTAMP; db.child(uid).set(Object.assign({}, st, extra || {})).catch(() => {}); }
+
+/* ---------- 登入 ---------- */
+function showLogin() {
+  app.innerHTML = `<h1>地下城弓箭手</h1><div class="sub">用點斜式射穿怪物</div>
+  <div style="text-align:center;margin:14px 0"><svg viewBox="0 0 120 60" width="240" height="120">${A.sprite('archer', 30, 30, 50)}${A.sprite('slime', 95, 34, 36)}</svg></div>
+  <div class="card px"><label>班級座號（5 碼）</label><input id="seat" inputmode="numeric" maxlength="5" placeholder="例如 10512">
+  <label>姓名</label><input id="nm" maxlength="10"><button class="btn w" id="go" style="margin-top:14px">進入地下城</button><div class="err" id="le"></div></div>`;
+  $('#go').onclick = async () => {
+    const seat = parseInt($('#seat').value, 10), name = $('#nm').value.trim();
+    if (!(seat >= 10101 && seat <= 99999)) { $('#le').textContent = '請輸入 5 碼班級座號'; return; }
+    if (!name) { $('#le').textContent = '請輸入姓名'; return; }
+    st.profile = { seat, name }; persist(); showMap();
+  };
+}
+
+/* ---------- 關卡地圖 ---------- */
+const lvDone = i => !!(st.lv[i] && st.lv[i].done);
+const lvStars = i => (st.lv[i] && st.lv[i].stars) || 0;
+function showMap() {
+  const open = i => i === 0 || lvDone(i - 1);
+  app.innerHTML = `<h1>地下城弓箭手</h1><div class="sub">${esc(st.profile.seat)} ${esc(st.profile.name)}</div>
+   ${A.LEVELS.map((L, i) => `<div class="lvl px ${lvDone(i) ? 'done' : ''} ${open(i) ? '' : 'lock'}"><span class="no">${lvDone(i) ? '✓' : i + 1}</span>
+    <div><b>${L.name}</b><div class="d">${L.sub}</div><div class="stars">${'★'.repeat(lvStars(i))}${'☆'.repeat(L.rounds - lvStars(i))}</div></div>
+    ${open(i) ? `<button class="btn ${lvDone(i) ? 'g' : ''}" data-l="${i}">${lvDone(i) ? '再玩' : '出發'}</button>` : '<span class="d">🔒</span>'}</div>`).join('')}
+   <p class="sub">★ 是第一次就射中的回合。每一關都要全部射中才能過關。</p>`;
+  app.querySelectorAll('[data-l]').forEach(b => b.onclick = () => startLevel(+b.dataset.l));
+}
+
+/* ---------- 闖關 ---------- */
+function startLevel(i) { lv = i; round = 0; st.cur = i; st.lv[i] = st.lv[i] || { stars: 0, done: false }; st.lv[i].stars = 0; persist();
+  banner(`第 ${i + 1} 關・${A.LEVELS[i].name}`, A.LEVELS[i].sub, newRound); }
+function newRound() { P = A.gen(lv, round); triedThis = false; busy = false; ans = initAns(); demoK = 0; draw(); }
+function initAns() { if (lv === 0) return { rise: 0, run: 1 }; if (lv <= 3) return { s1: '−', n1: '', m: '', s2: '−', n2: '' }; return { a: '', b: '', c: '' }; }
+
+function boardSVG(extra = '', shot = null) {
+  const L = A.LEVELS[lv]; let g = A.gridSVG();
+  if (lv === 0 && !shot) { // 預覽：數格子的階梯
+    const x1 = P.ax + ans.run, y1 = P.ay + ans.rise;
+    g += `<polyline points="${A.X(P.ax)},${A.Y(P.ay)} ${A.X(x1)},${A.Y(P.ay)} ${A.X(x1)},${A.Y(y1)}" fill="none" stroke="#7cc4ff" stroke-width="3" stroke-dasharray="6 4"/>
+      <circle cx="${A.X(x1)}" cy="${A.Y(y1)}" r="5" fill="#7cc4ff"/><text x="${(A.X(P.ax) + A.X(x1)) / 2}" y="${A.Y(P.ay) + (ans.rise > 0 ? 16 : -6)}" fill="#7cc4ff" font-size="13" text-anchor="middle">→${ans.run}</text>
+      <text x="${A.X(x1) + 6}" y="${(A.Y(P.ay) + A.Y(y1)) / 2 + 4}" fill="#7cc4ff" font-size="13">${ans.rise >= 0 ? '↑' : '↓'}${Math.abs(ans.rise)}</text>`;
+  }
+  g += shot || '';
+  P.targets.forEach(([x, y], k) => { g += `<g class="${shot ? '' : 'mon'}" id="mon${k}">${A.sprite(L.monster, A.X(x), A.Y(y), lv === 4 ? 36 : 26)}</g>`;
+    if (lv === 3 && k === 0) g += `<text x="${A.X(x) + 14}" y="${A.Y(y) - 12}" fill="#ffd166" font-size="13" font-weight="700">B(${A.M(x)}, ${A.M(y)})</text>`; });
+  g += A.sprite('archer', A.X(P.ax), A.Y(P.ay), 26) + `<text x="${A.X(P.ax) - 14}" y="${A.Y(P.ay) - 14}" fill="#5ad17a" font-size="13" font-weight="700" text-anchor="middle">${lv === 3 ? 'A' : ''}(${A.M(P.ax)}, ${A.M(P.ay)})</text>`;
+  return `<svg viewBox="0 0 ${A.S} ${A.S}" xmlns="http://www.w3.org/2000/svg">${g}${extra}</svg>`;
+}
+function infoHTML() {
+  const pt = `(${A.M(P.ax)}, ${A.M(P.ay)})`;
+  if (lv === 0) return `弓箭手在 <b>${pt}</b>。調整「向右」和「上下」的格數，讓藍色虛線的終點落在怪物身上。`;
+  if (lv <= 2) return `弓箭手在 <b>${pt}</b>，斜率 <b>m = ${A.fhtml(P.m)}</b>。寫出點斜式咒語：`;
+  if (lv === 3) { const [bx, by] = P.targets[0]; return `弓箭手在 <b>A${pt}</b>，怪物在 <b>B(${A.M(bx)}, ${A.M(by)})</b>。先算斜率，再寫出點斜式，一箭射穿兩隻怪物：`; }
+  return `咒語：<b>${A.pointSlopeTxt(P.ax, P.ay, P.m)}</b><br>化成一般式 <b>ax + by + c = 0</b>（a、b、c 都是整數）才能發動大招：`;
+}
+function inputHTML() {
+  if (lv === 0) return `<div class="step"><span>向右</span><span class="ctl"><button class="pm" data-k="run" data-d="-1">−</button><b>${ans.run} 格</b><button class="pm" data-k="run" data-d="1">＋</button></span></div>
+    <div class="step"><span>上下</span><span class="ctl"><button class="pm" data-k="rise" data-d="-1">−</button><b>${ans.rise > 0 ? '往上 ' + ans.rise : ans.rise < 0 ? '往下 ' + (-ans.rise) : '0'} 格</b><button class="pm" data-k="rise" data-d="1">＋</button></span></div>
+    <div class="slope">斜率 m = 上下 ÷ 左右 = ${A.M(ans.rise)} ÷ ${ans.run} = <b style="color:var(--gold)">${A.fhtml(A.fr(ans.rise, ans.run))}</b></div>`;
+  if (lv <= 3) return `<div class="eq">y <button class="sg" data-s="s1">${ans.s1}</button><input id="n1" inputmode="numeric" value="${esc(ans.n1)}" aria-label="y 後面的數">
+    = <input id="mm" class="m" value="${esc(ans.m)}" placeholder="斜率" aria-label="斜率">( x <button class="sg" data-s="s2">${ans.s2}</button><input id="n2" inputmode="numeric" value="${esc(ans.n2)}" aria-label="x 後面的數"> )</div>
+    <div class="sub">斜率可以寫 2、-3、-2/3；按 − / + 可以切換符號</div>`;
+  return `<div class="eq"><input id="ia" value="${esc(ans.a)}" aria-label="a">x + <input id="ib" value="${esc(ans.b)}" aria-label="b">y + <input id="ic" value="${esc(ans.c)}" aria-label="c"> = 0</div>
+    <div class="sub">係數是負的就直接打負號，例如 -4；沒有的項填 0</div>`;
+}
+function draw(shot, fb) {
+  const L = A.LEVELS[lv];
+  const left = TEACH ? '' : `<div class="hud px"><span>第 ${lv + 1} 關・${L.name}</span><span>${round + 1} / ${L.rounds}</span><span><b>${'★'.repeat(st.lv[lv]?.stars || 0)}</b></span></div>`;
+  const main = `${left}<div class="board" id="board">${boardSVG('', shot)}</div>`;
+  const ctrl = `<div class="info px">${infoHTML()}</div><div class="card px" style="padding:6px 8px">${inputHTML()}</div>
+    <div style="display:flex;gap:8px;margin-top:8px">${TEACH ? '' : '<button class="btn g" id="back">地圖</button>'}<button class="btn" id="fire" style="flex:1">${lv === 4 ? '發動大招！' : '射箭！'}</button></div>
+    <div id="fb">${fb || ''}</div>`;
+  if (TEACH) app.innerHTML = teachBar() + `<div class="tw"><div>${main}</div><div>${ctrl}${demoPanel()}</div></div>`;
+  else app.innerHTML = main + ctrl;
+  bind();
+}
+function readInputs() {
+  if (lv >= 1 && lv <= 3) { ans.n1 = $('#n1').value; ans.n2 = $('#n2').value; ans.m = $('#mm').value; }
+  if (lv === 4) { ans.a = $('#ia').value; ans.b = $('#ib').value; ans.c = $('#ic').value; }
+}
+function bind() {
+  app.querySelectorAll('.pm').forEach(b => b.onclick = () => { if (busy) return; const k = b.dataset.k, d = +b.dataset.d;
+    if (k === 'run') ans.run = Math.max(1, Math.min(12, ans.run + d)); else ans.rise = Math.max(-12, Math.min(12, ans.rise + d)); draw(); });
+  app.querySelectorAll('.sg').forEach(b => b.onclick = () => { if (busy) return; readInputs(); ans[b.dataset.s] = ans[b.dataset.s] === '−' ? '+' : '−'; draw(); });
+  if ($('#back')) $('#back').onclick = () => { readInputs(); showMap(); };
+  $('#fire').onclick = fire;
+  app.querySelectorAll('.eq input').forEach(i => i.onkeydown = e => { if (e.key === 'Enter') fire(); });
+  if (TEACH) bindTeach();
+}
+
+function fire() {
+  if (busy) return; readInputs();
+  const J = A.judge(P, ans);
+  if (J.retry) { $('#fb').innerHTML = `<div class="fb no">${J.msg}</div>`; return; }
+  busy = true;
+  // 畫出這一箭
+  let shot = '';
+  const toPts = (pts, col) => { const [[x1, y1], [x2, y2]] = pts; const len = Math.hypot(A.X(x2) - A.X(x1), A.Y(y2) - A.Y(y1));
+    return `<line class="arrow" x1="${A.X(x1)}" y1="${A.Y(y1)}" x2="${A.X(x2)}" y2="${A.Y(y2)}" stroke="${col}" stroke-width="4" stroke-linecap="round" stroke-dasharray="${len}" style="--len:${len}"/>`; };
+  const col = J.ok ? '#ffd166' : '#ff6b6b';
+  if (lv === 4) { const seg = J.gen ? A.fullLine(J.gen.k, J.gen.b0) : null; if (seg) shot = toPts(seg, J.ok ? '#ff9f43' : col).replace('stroke-width="4"', 'stroke-width="7"'); }
+  else { const Lr = J.line; const dir = P.targets[0][0] >= P.ax ? 1 : -1;
+    const sx = Lr.px, sy = Lr.py; shot = toPts(A.clipRay(sx, sy, Lr.m, dir), col);
+    if (lv >= 1 && (sx !== P.ax || sy !== P.ay)) shot = `<circle cx="${A.X(sx)}" cy="${A.Y(sy)}" r="9" fill="none" stroke="${col}" stroke-width="2" stroke-dasharray="3 3"/>` + shot; }
+  // 紀錄
+  st.tries = (st.tries || 0) + 1;
+  if (J.ok) { st.ok = (st.ok || 0) + 1; if (!triedThis && !TEACH) st.lv[lv].stars = (st.lv[lv].stars || 0) + 1; }
+  else { st.err = st.err || {}; st.err[J.err] = (st.err[J.err] || 0) + 1; }
+  triedThis = true;
+  st.last = { lv, ok: J.ok, err: J.err || null, t: Date.now() };
+  persist();
+  const fbH = `<div class="fb ${J.ok ? 'ok' : 'no'}">${J.msg}</div>` + (J.ok ? `<button class="btn w" id="next" style="margin-top:8px">${round + 1 < A.LEVELS[lv].rounds ? '下一隻 →' : lv === 4 ? '擊敗魔王！' : '過關！'}</button>` : '<button class="btn g w" id="again" style="margin-top:8px">修改咒語，再射一次</button>');
+  draw(shot, fbH);
+  P.targets.forEach((t, k) => { const el = $('#mon' + k); if (el) el.classList.add(J.ok ? 'dead' : 'dodge'); });
+  $('#fire').disabled = true;
+  if ($('#next')) $('#next').onclick = nextRound;
+  if ($('#again')) $('#again').onclick = () => { busy = false; draw(); };
+}
+function nextRound() {
+  round++;
+  if (round < A.LEVELS[lv].rounds) { newRound(); return; }
+  if (TEACH) { round = 0; newRound(); return; }
+  st.lv[lv].done = true; st.cur = Math.min(4, lv + 1); persist();
+  const s = st.lv[lv].stars, n = A.LEVELS[lv].rounds;
+  banner(lv === 4 ? '魔王被打倒了！🎉' : `第 ${lv + 1} 關過關！`, `第一次就射中：${s} / ${n} ★${lv < 4 ? '　下一關已開啟' : '　全部關卡完成！'}`, showMap, 1800);
+}
+function banner(t, s, cb, ms = 1200) { const b = $('#banner'); b.innerHTML = t + (s ? `<small>${s}</small>` : ''); b.classList.remove('hidden'); setTimeout(() => { b.classList.add('hidden'); cb && cb(); }, ms); }
+
+/* ---------- 老師示範版 ---------- */
+function teachHome() { round = 0; newRound(); }
+function teachBar() { return `<div class="chips"><b style="align-self:center;color:var(--gold);margin-right:6px">地下城弓箭手・示範</b>${A.LEVELS.map((L, i) => `<button class="chip ${i === lv ? 'on' : ''}" data-tl="${i}">${i + 1}. ${L.name}</button>`).join('')}<button class="chip" id="tnew">換一題</button></div>`; }
+function demoPanel() { const S = A.demoSteps(P);
+  return `<div class="demo-steps px" style="margin-top:12px"><b>示範解法</b><ol>${S.slice(0, demoK).map(x => `<li>${x}</li>`).join('')}</ol>
+   ${demoK < S.length ? `<button class="btn g" id="dnext">${demoK ? '下一步' : '開始示範'}</button>` : `<button class="btn g" id="dfill">把答案填進去</button>`}</div>`; }
+function bindTeach() {
+  app.querySelectorAll('[data-tl]').forEach(b => b.onclick = () => { lv = +b.dataset.tl; round = 0; newRound(); });
+  $('#tnew').onclick = () => newRound();
+  if ($('#dnext')) $('#dnext').onclick = () => { readInputs(); demoK++; draw(); };
+  if ($('#dfill')) $('#dfill').onclick = () => { ans = Object.assign(initAns(), A.answerOf(P)); if (ans.n1 !== undefined) { ans.n1 = String(ans.n1); ans.n2 = String(ans.n2); } busy = false; draw(); };
+}
+}
+</script>
+</body>
+</html>

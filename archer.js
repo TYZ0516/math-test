@@ -1,0 +1,279 @@
+/* ============================================================
+   地下城弓箭手：點斜式闖關 —— 題目、判定、錯誤分類、坐標格繪圖
+   學生頁 archer.html 和老師後台 archer-admin.html 共用
+   ============================================================ */
+(function (G) {
+'use strict';
+const R = 7; // 坐標範圍 −7 ~ 7
+
+/* ---------- 分數 ---------- */
+const gcd = (a, b) => { a = Math.abs(a); b = Math.abs(b); while (b) [a, b] = [b, a % b]; return a || 1; };
+const fr = (n, d = 1) => { if (d < 0) { n = -n; d = -d; } const g = gcd(n, d); return { n: n / g, d: d / g }; };
+const feq = (a, b) => a.n * b.d === b.n * a.d;
+const fmul = (a, b) => fr(a.n * b.n, a.d * b.d);
+const fsub = (a, b) => fr(a.n * b.d - b.n * a.d, a.d * b.d);
+const fadd = (a, b) => fr(a.n * b.d + b.n * a.d, a.d * b.d);
+const finv = a => fr(a.d, a.n);
+const fneg = a => fr(-a.n, a.d);
+const M = n => n < 0 ? '−' + (-n) : String(n);
+const ftxt = a => a.d === 1 ? M(a.n) : (a.n < 0 ? '−' : '') + Math.abs(a.n) + '/' + a.d;
+const FR = (a, b) => `<span class="fr"><span>${a}</span><span>${b}</span></span>`;
+const fhtml = a => a.d === 1 ? M(a.n) : (a.n < 0 ? '−' : '') + FR(Math.abs(a.n), a.d);
+function parseFrac(s) {
+  s = String(s || '').trim().replace(/[−–－]/g, '-').replace(/[０-９]/g, c => String.fromCharCode(c.charCodeAt(0) - 0xFEE0)).replace(/／/g, '/').replace(/\s/g, '');
+  let m;
+  if ((m = s.match(/^([+-]?\d+)\/([+-]?\d+)$/)) && +m[2] !== 0) return fr(+m[1], +m[2]);
+  if ((m = s.match(/^([+-]?)(\d+)\/\(?(\d+)\)?$/)) && +m[3] !== 0) return fr((m[1] === '-' ? -1 : 1) * m[2], +m[3]);
+  if (/^[+-]?\d+(\.\d+)?$/.test(s)) { const p = (s.split('.')[1] || '').length, k = 10 ** p; return fr(Math.round(parseFloat(s) * k), k); }
+  return null;
+}
+const parseInt0 = s => { s = String(s ?? '').trim().replace(/[−–－]/g, '-').replace(/[０-９]/g, c => String.fromCharCode(c.charCodeAt(0) - 0xFEE0)); return /^[+-]?\d+$/.test(s) ? parseInt(s, 10) : null; };
+
+/* ---------- 亂數 ---------- */
+const ri = (a, b) => a + Math.floor(Math.random() * (b - a + 1));
+const pick = arr => arr[Math.floor(Math.random() * arr.length)];
+const inB = (x, y, r = R - 1) => Math.abs(x) <= r && Math.abs(y) <= r;
+
+/* ---------- 錯誤類型 ---------- */
+const ERR = {
+  inv: '斜率顛倒（分子分母）', sign: '斜率正負號', swap: '點坐標 x、y 放反', psign: '點的正負號',
+  coef: '一般式的係數（斜率）', cnst: '一般式的常數項（移項、分配律）', other: '其他'
+};
+
+/* ---------- 關卡設定 ---------- */
+const LEVELS = [
+  { name: '瞄準練習', sub: '數格子找斜率（有正有負）', rounds: 4, monster: 'slime' },
+  { name: '唸咒語', sub: '寫出點斜式', rounds: 3, monster: 'bat' },
+  { name: '負號陷阱', sub: '弓箭手站在負坐標', rounds: 3, monster: 'skeleton' },
+  { name: '一箭雙鵰', sub: '兩點求直線', rounds: 3, monster: 'ghost' },
+  { name: '魔王', sub: '化成一般式 ax + by + c = 0', rounds: 3, monster: 'dragon' }
+];
+
+/* 一條直線：通過 (px, py)、斜率 m（分數） */
+const onLine = (L, x, y) => feq(fmul(L.m, fr(x - L.px)), fr(y - L.py));
+function slopeErr(k, m) { // 學生的斜率 k 和正確斜率 m 比較
+  if (feq(k, m)) return null;
+  if (m.n !== 0 && feq(k, finv(m))) return 'inv';
+  if (feq(k, fneg(m))) return 'sign';
+  if (m.n !== 0 && feq(k, fneg(finv(m)))) return 'inv';
+  return 'other';
+}
+
+/* ---------- 出題 ---------- */
+function slopeFor(round, allowFrac = true) { // 依回合給正負交錯的斜率
+  const s = round % 2 === 0 ? 1 : -1;
+  const pool = allowFrac ? [[1, 1], [2, 1], [3, 1], [1, 2], [2, 3], [3, 2], [1, 3], [3, 4]] : [[1, 1], [2, 1], [3, 1], [1, 2]];
+  const [a, b] = pick(pool); return fr(s * a, b);
+}
+function gen(lv, round) {
+  for (let t = 0; t < 500; t++) {
+    const p = tryGen(lv, round); if (p) return p;
+  }
+  throw new Error('gen fail');
+}
+function tryGen(lv, round) {
+  if (lv === 0) { // 瞄準：弓箭手在左邊，怪物在右邊
+    const m = slopeFor(round, round > 0); const k = ri(1, 2);
+    const ax = ri(-6, -2), ay = ri(-4, 4), tx = ax + m.d * k, ty = ay + m.n * k;
+    if (!inB(tx, ty) || tx === ax) return null;
+    return { lv, ax, ay, m, targets: [[tx, ty]] };
+  }
+  if (lv === 1 || lv === 2) { // 唸咒語：弓箭手在第一象限；負號陷阱：至少一個坐標是負的
+    const m = round === 2 ? slopeFor(lv + round, true) : fr((round % 2 ? -1 : 1) * ri(1, 3));
+    let ax, ay;
+    if (lv === 1) { ax = ri(1, 5); ay = ri(1, 5); if (ax === ay) return null; }
+    else if (round === 0) { ax = -ri(1, 5); ay = -ri(1, 5); }
+    else if (round === 1) { ax = -ri(1, 5); ay = ri(1, 5); }
+    else { ax = ri(1, 5); ay = -ri(1, 5); }
+    if (Math.abs(ax) === Math.abs(ay)) return null;
+    const dir = ax > 0 ? -1 : 1, u = m.d === 1 ? 2 : 1, k = ri(1, 2);
+    const tx = ax + dir * m.d * u * k, ty = ay + dir * m.n * u * k;
+    if (!inB(tx, ty)) return null;
+    return { lv, ax, ay, m, targets: [[tx, ty]] };
+  }
+  if (lv === 3) { // 一箭雙鵰：弓箭手在 A，給 B 的坐標，C 也在同一直線上
+    const m = slopeFor(round + 1, true); const ax = ri(-6, -1), ay = ri(-5, 5);
+    const u = m.d === 1 ? 2 : 1, k1 = ri(1, 2), k2 = k1 + ri(1, 2);
+    const bx = ax + m.d * u * k1, by = ay + m.n * u * k1, cx = ax + m.d * u * k2, cy = ay + m.n * u * k2;
+    if (!inB(bx, by) || !inB(cx, cy)) return null;
+    return { lv, ax, ay, m, targets: [[bx, by], [cx, cy]], showB: true };
+  }
+  if (lv === 4) { // 魔王：給點和分數斜率，化成一般式
+    const sgn = round % 2 === 0 ? -1 : 1; const [a, b] = pick([[2, 3], [3, 4], [1, 2], [3, 2], [2, 5], [4, 3], [1, 3]]);
+    const m = fr(sgn * a, b); const ax = ri(-4, 4), ay = ri(-4, 4); if (ax === 0 || ay === 0) return null;
+    const tx = ax + m.d * (ax > 0 ? -1 : 1), ty = ay + m.n * (ax > 0 ? -1 : 1);
+    if (!inB(tx, ty)) return null;
+    return { lv, ax, ay, m, targets: [[tx, ty]] };
+  }
+}
+
+/* ---------- 判定 ----------
+   lv0：{rise, run}
+   lv1–3：{s1:'−'|'+', n1, m:'文字', s2, n2}  → y s1 n1 = m(x s2 n2)
+   lv4：{a, b, c} → ax + by + c = 0 */
+function judge(P, A) {
+  const truth = { px: P.ax, py: P.ay, m: P.m };
+  if (P.lv === 0) {
+    const rise = +A.rise, run = +A.run; if (!run) return { ok: false, msg: '向右至少要走 1 格。', retry: true };
+    const k = fr(rise, run); const line = { px: P.ax, py: P.ay, m: k }; const e = slopeErr(k, P.m);
+    return { ok: !e, err: e, line, k, msg: e ? errMsg(e, P) : `命中！斜率 m = ${ftxt(P.m)}` };
+  }
+  if (P.lv >= 1 && P.lv <= 3) {
+    const k = parseFrac(A.m), n1 = parseInt0(A.n1), n2 = parseInt0(A.n2);
+    if (!k) return { ok: false, retry: true, msg: '斜率要填數字，例如 2、−3、−2/3。' };
+    if (n1 === null || n2 === null) return { ok: false, retry: true, msg: '括號和 y 後面的空格要填整數。' };
+    const py = A.s1 === '+' ? -n1 : n1, px = A.s2 === '+' ? -n2 : n2; // y − py = k(x − px)
+    const line = { px, py, m: k };
+    const se = slopeErr(k, P.m);
+    if (!se && onLine(truth, px, py)) {
+      const own = px === P.ax && py === P.ay;
+      return { ok: true, line, k, msg: own ? '命中！' : `命中！你用的是 (${M(px)}, ${M(py)}) 這一點，它也在這條直線上，所以是同一條線。` };
+    }
+    let e = se;
+    if (!e) { // 斜率對，點不在線上
+      if (px === P.ay && py === P.ax) e = 'swap';
+      else if ((px === -P.ax && py === P.ay) || (px === P.ax && py === -P.ay) || (px === -P.ax && py === -P.ay)) e = 'psign';
+      else e = 'other';
+    }
+    return { ok: false, err: e, line, k, msg: errMsg(e, P) };
+  }
+  if (P.lv === 4) {
+    const a = parseInt0(A.a), b = parseInt0(A.b), c = parseInt0(A.c);
+    if (a === null || b === null || c === null) return { ok: false, retry: true, msg: 'a、b、c 都要填整數（沒有的項填 0）。' };
+    if (b === 0) return { ok: false, err: 'coef', msg: errMsg('coef', P), line: null };
+    const k = fr(-a, b), lineObj = { k, b0: fr(-c, b) }; // ax + by + c = 0 → y = (−a/b)x + (−c/b)
+    const se = !feq(k, P.m);
+    // 正確：P 在線上
+    const okPt = a * P.ax + b * P.ay + c === 0;
+    if (!se && okPt) {
+      const g = gcd(gcd(a, b), c); let note = '';
+      if (g > 1) note = `（還可以同除以 ${g}，化成最簡）`; else if (a < 0) note = '（習慣上讓 x 的係數是正的，可以兩邊同乘 −1）';
+      return { ok: true, gen: lineObj, msg: '大招命中！' + note };
+    }
+    const e = se ? 'coef' : 'cnst';
+    return { ok: false, err: e, gen: lineObj, msg: errMsg(e, P) };
+  }
+}
+function errMsg(e, P) {
+  return {
+    inv: '箭飛得太陡（或太平）了：斜率是「上下 ÷ 左右」，你把分子分母放反了。',
+    sign: '箭往反方向偏了：斜率的正負號錯了。往右走時，往上是正、往下是負。',
+    swap: '咒語的出發點不在弓箭手身上：x 坐標要放在 (x − □)，y 坐標要放在 y − □。',
+    psign: '出發點的正負號錯了：點是 (−3, 2) 時，要寫 x − (−3)，也就是 x + 3。',
+    coef: '大招方向錯了：x 和 y 的係數比不對。先兩邊同乘分母，再把每一項乘開。',
+    cnst: '方向對了，但沒有通過弓箭手：常數項錯了。檢查移項有沒有變號、分配律有沒有乘到每一項。',
+    other: '沒有射中，再看一次弓箭手的位置和斜率。'
+  }[e] || '沒有射中。';
+}
+
+/* ---------- 示範步驟（老師示範版） ---------- */
+function pointSlopeTxt(px, py, m) {
+  const ys = py < 0 ? `y + ${-py}` : py === 0 ? 'y' : `y − ${py}`;
+  const xs = px < 0 ? `x + ${-px}` : px === 0 ? 'x' : `x − ${px}`;
+  return `${ys} = ${fhtml(m)}(${xs})`;
+}
+function answerOf(P) {
+  if (P.lv === 0) return { rise: P.m.n * (P.targets[0][0] - P.ax) / P.m.d, run: P.targets[0][0] - P.ax };
+  if (P.lv <= 3) return { s1: P.ay < 0 ? '+' : '−', n1: Math.abs(P.ay), m: ftxt(P.m).replace('−', '-'), s2: P.ax < 0 ? '+' : '−', n2: Math.abs(P.ax) };
+  const a = P.m.n, b = -P.m.d, c = P.m.d * P.ay - P.m.n * P.ax; const s = a < 0 ? -1 : 1;
+  return { a: s * a, b: s * b, c: s * c };
+}
+function demoSteps(P) {
+  const { ax, ay, m } = P, [tx, ty] = P.targets[0];
+  const A = `(${M(ax)}, ${M(ay)})`;
+  if (P.lv === 0) {
+    const run = tx - ax, rise = ty - ay;
+    return [`弓箭手在 ${A}，怪物在 (${M(tx)}, ${M(ty)})。`, `從弓箭手往右走到怪物的正下方（正上方）：向右 ${run} 格。`,
+      `再往${rise > 0 ? '上' : '下'}走 ${Math.abs(rise)} 格就到怪物。${rise < 0 ? '往下要記成負的：' + M(rise) + '。' : ''}`,
+      `斜率 m = 上下 ÷ 左右 = ${M(rise)} ÷ ${run} = <b>${fhtml(m)}</b>`];
+  }
+  if (P.lv <= 2) {
+    const s = [`點斜式：y − y₀ = m(x − x₀)，(x₀, y₀) 是弓箭手的位置。`, `代入 x₀ = ${M(ax)}、y₀ = ${M(ay)}、m = ${fhtml(m)}：y − ${ay < 0 ? '(' + M(ay) + ')' : ay} = ${fhtml(m)}(x − ${ax < 0 ? '(' + M(ax) + ')' : ax})`];
+    if (ax < 0 || ay < 0) s.push(`減掉負數 = 加上正數：${ay < 0 ? `y − (${M(ay)}) = y + ${-ay}` : ''}${ay < 0 && ax < 0 ? '，' : ''}${ax < 0 ? `x − (${M(ax)}) = x + ${-ax}` : ''}`);
+    s.push(`咒語：<b>${pointSlopeTxt(ax, ay, m)}</b>`); return s;
+  }
+  if (P.lv === 3) {
+    const [bx, by] = P.targets[0];
+    return [`弓箭手 A${A}，怪物 B(${M(bx)}, ${M(by)})。`, `斜率 m = (y_B − y_A) ÷ (x_B − x_A) = (${M(by)} − ${ay < 0 ? '(' + M(ay) + ')' : ay}) ÷ (${M(bx)} − ${ax < 0 ? '(' + M(ax) + ')' : ax}) = ${M(by - ay)} ÷ ${M(bx - ax)} = <b>${fhtml(m)}</b>`,
+      `兩個減法的順序要一樣（都是 B 減 A）。`, `用 A 點寫點斜式：<b>${pointSlopeTxt(ax, ay, m)}</b>`];
+  }
+  const ans = answerOf(P);
+  return [`點斜式：${pointSlopeTxt(ax, ay, m)}`, `兩邊同乘分母 ${m.d}：${m.d}(y ${ay < 0 ? '+ ' + (-ay) : '− ' + ay}) = ${M(m.n)}(x ${ax < 0 ? '+ ' + (-ax) : '− ' + ax})`,
+    `乘開：${lin2(0, m.d, -m.d * ay)} = ${lin2(m.n, 0, -m.n * ax)}`, `全部移到左邊，x 的係數用正的：<b>${genTxt(ans.a, ans.b, ans.c)}</b>`];
+}
+function lin2(a, b, c) { const t = []; if (a) t.push((a === 1 ? '' : a === -1 ? '−' : M(a)) + 'x'); if (b) t.push((t.length ? (b > 0 ? ' + ' : ' − ') : (b < 0 ? '−' : '')) + (Math.abs(b) === 1 ? '' : Math.abs(b)) + 'y'); if (c || !t.length) t.push((t.length ? (c >= 0 ? ' + ' : ' − ') : (c < 0 ? '−' : '')) + Math.abs(c)); return t.join(''); }
+function genTxt(a, b, c) { return lin2(a, b, c) + ' = 0'; }
+
+/* ---------- 坐標格繪圖 ---------- */
+const U = 22, S = U * (2 * R + 2); // 每格 22，畫布 352
+const X = x => (x + R + 1) * U, Y = y => (R + 1 - y) * U;
+const SPR = {
+  archer: { pal: { h: '#6b4226', s: '#f2c79b', g: '#2f8a4a', b: '#8a5a2b', k: '#1b1430', w: '#e8e8e8' }, map: ['..hhhh..', '.hsssh..', '..sks.b.', '.gggg.bw', 'sggggsbw', '.gggg.bw', '.g..g.b.', '.b..b...'] },
+  slime: { pal: { g: '#5ad17a', d: '#2f8a4a', w: '#fff', k: '#1b1430' }, map: ['..gggg..', '.gggggg.', 'gwkggwkg', 'gggggggg', 'gggkkggg', '.dddddd.'] },
+  bat: { pal: { p: '#9b6ce8', d: '#5b3a99', w: '#fff', k: '#1b1430' }, map: ['d......d', 'dd.pp.dd', 'dddppddd', 'dpwkkwpd', '.pppppp.', '..p..p..'] },
+  skeleton: { pal: { w: '#f2efe6', g: '#b9b4a6', k: '#1b1430' }, map: ['.wwwwww.', 'wkkwwkkw', 'wwwkkwww', '.wkwkwk.', '..gggg..', '.w.gg.w.', '..w..w..'] },
+  ghost: { pal: { b: '#9fd8ff', d: '#5aa9de', k: '#1b1430' }, map: ['..bbbb..', '.bbbbbb.', 'bkbbbkbb', 'bkbbbkbb', 'bbbkkbbb', 'bbbbbbbb', 'd.bd.bd.'] },
+  dragon: { pal: { r: '#e8575a', d: '#9c2f3c', y: '#ffd166', k: '#1b1430', w: '#fff' }, map: ['d......d', 'dd....dd', '.rrrrrr.', 'rwkrrwkr', 'rrrrrrrr', 'rkrkrkrr', '.ryyyyr.', 'rr.rr.rr'] }
+};
+function sprite(name, cx, cy, size, extra = '') {
+  const s = SPR[name], w = s.map[0].length, h = s.map.length, px = size / Math.max(w, h);
+  let g = `<g ${extra} transform="translate(${cx - w * px / 2},${cy - h * px / 2})">`;
+  s.map.forEach((row, y) => [...row].forEach((c, x) => { if (s.pal[c]) g += `<rect x="${x * px}" y="${y * px}" width="${px + .3}" height="${px + .3}" fill="${s.pal[c]}"/>`; }));
+  return g + '</g>';
+}
+function gridSVG() {
+  let g = `<rect x="0" y="0" width="${S}" height="${S}" fill="#1f1836"/>`;
+  for (let i = -R; i <= R; i++) {
+    g += `<line x1="${X(i)}" y1="${Y(R)}" x2="${X(i)}" y2="${Y(-R)}" stroke="${i === 0 ? '#c9bff0' : '#3a3060'}" stroke-width="${i === 0 ? 2 : 1}"/>`;
+    g += `<line x1="${X(-R)}" y1="${Y(i)}" x2="${X(R)}" y2="${Y(i)}" stroke="${i === 0 ? '#c9bff0' : '#3a3060'}" stroke-width="${i === 0 ? 2 : 1}"/>`;
+    if (i && i % 2 === 0) { g += `<text x="${X(i)}" y="${Y(0) + 14}" fill="#b9add6" font-size="10" text-anchor="middle">${M(i)}</text><text x="${X(0) - 4}" y="${Y(i) + 3}" fill="#b9add6" font-size="10" text-anchor="end">${M(i)}</text>`; }
+  }
+  return g + `<text x="${X(R) + 6}" y="${Y(0) + 4}" fill="#c9bff0" font-size="12">x</text><text x="${X(0) + 5}" y="${Y(R) - 6}" fill="#c9bff0" font-size="12">y</text>`;
+}
+/* 一條直線（點、斜率皆可為分數）在畫面內的線段；dir = 1 往右、−1 往左，從 (px,py) 出發 */
+function clipRay(px, py, m, dir) {
+  const fx = typeof px === 'object' ? px.n / px.d : px, fy = typeof py === 'object' ? py.n / py.d : py, k = m.n / m.d;
+  const lim = R + .5; let tMax = Infinity;
+  const consider = (p, d) => { if (d > 0) tMax = Math.min(tMax, (lim - p) / d); else if (d < 0) tMax = Math.min(tMax, (-lim - p) / d); };
+  consider(fx, dir); consider(fy, dir * k); if (!isFinite(tMax) || tMax < 0) tMax = 0;
+  return [[fx, fy], [fx + dir * tMax, fy + dir * k * tMax]];
+}
+function fullLine(m, b0) { // y = m x + b0（b0 分數）
+  const k = m.n / m.d, b = b0.n / b0.d, lim = R + .5; const pts = [];
+  [[-lim, k * -lim + b], [lim, k * lim + b]].forEach(p => pts.push(p));
+  if (k !== 0) { [[(-lim - b) / k, -lim], [(lim - b) / k, lim]].forEach(p => pts.push(p)); }
+  const inside = pts.filter(([x, y]) => Math.abs(x) <= lim + 1e-9 && Math.abs(y) <= lim + 1e-9).sort((a, b) => a[0] - b[0]);
+  return inside.length >= 2 ? [inside[0], inside[inside.length - 1]] : null;
+}
+
+G.Archer = { R, LEVELS, ERR, gen, judge, answerOf, demoSteps, gridSVG, sprite, clipRay, fullLine, X, Y, U, S, fr, feq, ftxt, fhtml, FR, M, parseFrac, parseInt0, onLine, genTxt, pointSlopeTxt };
+})(typeof window !== 'undefined' ? window : globalThis);
+
+/* ---------- 示範模式用的假 Firebase（網址加 ?demo，資料存在這台裝置） ---------- */
+(function (G) {
+  if (typeof window === 'undefined') return;
+  G.ArcherMockFirebase = function () {
+    const KEY = 'archer-mock';
+    const load = () => { try { return JSON.parse(localStorage.getItem(KEY)) || {}; } catch (e) { return {}; } };
+    let data = load(); const ls = [];
+    const parts = p => String(p).split('/').filter(Boolean);
+    const get = p => { let d = data; for (const k of parts(p)) { if (d == null || typeof d !== 'object') return null; d = d[k]; } return d === undefined ? null : d; };
+    const res = v => { if (v && typeof v === 'object') { if (v['.sv'] === 'timestamp') return Date.now(); const o = {}; for (const k in v) o[k] = res(v[k]); return o; } return v; };
+    const set = (p, v) => { const ks = parts(p); if (!ks.length) { data = v || {}; return; } let d = data; for (let i = 0; i < ks.length - 1; i++) { if (typeof d[ks[i]] !== 'object' || !d[ks[i]]) d[ks[i]] = {}; d = d[ks[i]]; } if (v == null) delete d[ks[ks.length - 1]]; else d[ks[ks.length - 1]] = v; };
+    const snap = p => { const v = JSON.parse(JSON.stringify(get(p))); return { val: () => v }; };
+    const fire = () => ls.forEach(l => l.fn(snap(l.p)));
+    const save = () => { localStorage.setItem(KEY, JSON.stringify(data)); fire(); };
+    window.addEventListener('storage', e => { if (e.key === KEY) { data = load(); fire(); } });
+    const ref = (p = '') => { p = parts(p).join('/'); return {
+      child: c => ref(p + '/' + c), on: (e, fn) => { if (p === '.info/serverTimeOffset') { fn({ val: () => 0 }); return; } ls.push({ p, fn }); fn(snap(p)); },
+      get: async () => snap(p), set: async v => { set(p, res(v)); save(); }, update: async o => { for (const k in o) set(p + '/' + k, res(o[k])); save(); }, remove: async () => { set(p, null); save(); } }; };
+    let uid = sessionStorage.getItem('archer-uid'), user = null; const cbs = [];
+    const su = u => { user = u; cbs.forEach(c => c(u)); };
+    const auth = { get currentUser() { return user; }, onAuthStateChanged: c => { cbs.push(c); setTimeout(() => c(user), 0); },
+      signInAnonymously: async () => { if (!uid) { uid = 'demo-' + Math.random().toString(36).slice(2, 8); sessionStorage.setItem('archer-uid', uid); } su({ uid, isAnonymous: true }); },
+      signInWithPopup: async () => su({ uid: 'teacher', email: 'teacher@demo', isAnonymous: false }), signOut: async () => su(null) };
+    const fb = { initializeApp() {}, auth: () => auth, database: () => ({ ref }) };
+    fb.auth.GoogleAuthProvider = function () {}; fb.database.ServerValue = { TIMESTAMP: { '.sv': 'timestamp' } };
+    window.firebase = fb;
+  };
+})(typeof window !== 'undefined' ? window : globalThis);
