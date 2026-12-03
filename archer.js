@@ -44,7 +44,7 @@ const ERR = {
 const LEVELS = [
   { name: '瞄準練習', sub: '數格子找斜率（有正有負）', rounds: 4, monster: 'slime' },
   { name: '唸咒語', sub: '寫出點斜式', rounds: 3, monster: 'bat' },
-  { name: '負號陷阱', sub: '弓箭手站在負坐標', rounds: 3, monster: 'skeleton' },
+  { name: '負號陷阱', sub: '怪物站在負坐標', rounds: 3, monster: 'skeleton' },
   { name: '一箭雙鵰', sub: '兩點求直線', rounds: 3, monster: 'ghost' },
   { name: '魔王', sub: '化成一般式 ax + by + c = 0', rounds: 3, monster: 'dragon' }
 ];
@@ -78,38 +78,32 @@ function tryGen(lv, round) {
     if (!inB(tx, ty) || tx === ax) return null;
     return { lv, ax, ay, m, targets: [[tx, ty]] };
   }
-  if (lv === 1 || lv === 2) { // 唸咒語：弓箭手在第一象限；負號陷阱：至少一個坐標是負的
+  if (lv === 1 || lv === 2) { // 點坐標用怪物的位置，弓箭手站在同一條直線上（不給坐標）
     const m = round === 2 ? slopeFor(lv + round, true) : fr((round % 2 ? -1 : 1) * ri(1, 3));
-    let ax, ay;
-    if (lv === 1) { // 唸咒語：點坐標用怪物的位置（第一象限、x≠y），弓箭手站在同一條直線上
-      const tx = ri(1, 6), ty = ri(1, 6); if (tx === ty) return null;
-      const u = m.d === 1 ? 2 : 1, k = pick([-2, -1, 1, 2]);
-      ax = tx - m.d * u * k; ay = ty - m.n * u * k;
-      if (!inB(ax, ay) || Math.abs(ax - tx) < 2) return null;
-      return { lv, ax, ay, m, targets: [[tx, ty]], ref: [tx, ty] };
-    }
-    else if (round === 0) { ax = -ri(1, 5); ay = -ri(1, 5); }
-    else if (round === 1) { ax = -ri(1, 5); ay = ri(1, 5); }
-    else { ax = ri(1, 5); ay = -ri(1, 5); }
-    if (Math.abs(ax) === Math.abs(ay)) return null;
-    const dir = ax > 0 ? -1 : 1, u = m.d === 1 ? 2 : 1, k = ri(1, 2);
-    const tx = ax + dir * m.d * u * k, ty = ay + dir * m.n * u * k;
-    if (!inB(tx, ty)) return null;
-    return { lv, ax, ay, m, targets: [[tx, ty]] };
+    let tx, ty;
+    if (lv === 1) { tx = ri(1, 6); ty = ri(1, 6); } // 唸咒語：怪物在第一象限
+    else if (round === 0) { tx = -ri(1, 5); ty = -ri(1, 5); } // 負號陷阱：怪物至少一個坐標是負的
+    else if (round === 1) { tx = -ri(1, 5); ty = ri(1, 5); }
+    else { tx = ri(1, 5); ty = -ri(1, 5); }
+    if (Math.abs(tx) === Math.abs(ty)) return null;
+    const u = m.d === 1 ? 2 : 1, k = pick([-2, -1, 1, 2]);
+    const ax = tx - m.d * u * k, ay = ty - m.n * u * k;
+    if (!inB(ax, ay) || Math.abs(ax - tx) < 2) return null;
+    return { lv, ax, ay, m, targets: [[tx, ty]], ref: [tx, ty] };
   }
-  if (lv === 3) { // 一箭雙鵰：弓箭手在 A，給 B 的坐標，C 也在同一直線上
+  if (lv === 3) { // 一箭雙鵰：給兩隻怪物 B、C 的坐標，弓箭手站在同一直線上
     const m = slopeFor(round + 1, true); const ax = ri(-6, -1), ay = ri(-5, 5);
     const u = m.d === 1 ? 2 : 1, k1 = ri(1, 2), k2 = k1 + ri(1, 2);
     const bx = ax + m.d * u * k1, by = ay + m.n * u * k1, cx = ax + m.d * u * k2, cy = ay + m.n * u * k2;
     if (!inB(bx, by) || !inB(cx, cy)) return null;
-    return { lv, ax, ay, m, targets: [[bx, by], [cx, cy]], showB: true };
+    return { lv, ax, ay, m, targets: [[bx, by], [cx, cy]], ref: [bx, by], refs: [[bx, by], [cx, cy]] };
   }
-  if (lv === 4) { // 魔王：給點和分數斜率，化成一般式
+  if (lv === 4) { // 魔王：給魔王的坐標和分數斜率，化成一般式；弓箭手站在同一直線上
     const sgn = round % 2 === 0 ? -1 : 1; const [a, b] = pick([[2, 3], [3, 4], [1, 2], [3, 2], [2, 5], [4, 3], [1, 3]]);
-    const m = fr(sgn * a, b); const ax = ri(-4, 4), ay = ri(-4, 4); if (ax === 0 || ay === 0) return null;
-    const tx = ax + m.d * (ax > 0 ? -1 : 1), ty = ay + m.n * (ax > 0 ? -1 : 1);
-    if (!inB(tx, ty)) return null;
-    return { lv, ax, ay, m, targets: [[tx, ty]] };
+    const m = fr(sgn * a, b); const tx = ri(-4, 4), ty = ri(-4, 4); if (tx === 0 || ty === 0) return null;
+    const ax = tx + m.d * (tx > 0 ? -1 : 1), ay = ty + m.n * (tx > 0 ? -1 : 1);
+    if (!inB(ax, ay)) return null;
+    return { lv, ax, ay, m, targets: [[tx, ty]], ref: [tx, ty] };
   }
 }
 
@@ -136,22 +130,20 @@ function judge(P, A) {
     const py = A.s1 === '+' ? -n1 : n1, px = A.s2 === '+' ? -n2 : n2; // y − py = k(x − px)
     const line = { px, py, m: k };
     const se = slopeErr(k, P.m);
-    const [rx, ry] = P.ref || [P.ax, P.ay]; // 題目給的點：唸咒語是怪物，其他關是弓箭手
-    if (!se && onLine(truth, px, py)) {
-      const own = px === rx && py === ry;
-      if (!own && P.lv <= 2) { // 唸咒語、負號陷阱：一定要用題目給的點，帶錯點就算剛好在線上也射不出來
-        const e = px === ry && py === rx ? 'swap' : (Math.abs(px) === Math.abs(rx) && Math.abs(py) === Math.abs(ry)) ? 'psign' : 'other';
-        const why = { swap: 'x、y 放反了：x 坐標要放在 (x − □)，y 坐標要放在 y − □。', psign: '正負號錯了：減掉負數要寫成加，例如 x − (−3) = x + 3。', other: '再對一次題目給的坐標。' }[e];
-        return { ok: false, err: e, noShot: true, line, k, msg: `箭射不出來！咒語要用${P.ref ? '怪物' : '弓箭手'}的坐標 (${M(rx)}, ${M(ry)})，你寫的是 (${M(px)}, ${M(py)})。<br>${why}` };
-      }
-      return { ok: true, line, k, msg: own ? '命中！' : `命中！你用的是 (${M(px)}, ${M(py)}) 這一點，它也在這條直線上，所以是同一條線。` };
+    const refs = P.refs || [P.ref || [P.ax, P.ay]]; // 題目給的點：怪物（一箭雙鵰有兩隻，用哪一隻都可以）
+    const [rx, ry] = refs[0];
+    const own = refs.some(([x, y]) => x === px && y === py);
+    const kind = () => refs.some(([x, y]) => px === y && py === x) ? 'swap'
+      : refs.some(([x, y]) => Math.abs(px) === Math.abs(x) && Math.abs(py) === Math.abs(y)) ? 'psign' : 'other';
+    if (!se && own) return { ok: true, line, k, msg: '命中！' + (refs.length > 1 ? `（改用另一隻怪物 ${refs.filter(([x, y]) => x !== px || y !== py).map(([x, y]) => `(${M(x)}, ${M(y)})`)[0]} 的坐標也可以）` : '') };
+    if (!se && onLine(truth, px, py)) { // 帶錯點，就算剛好在直線上也射不出來
+      const e = kind();
+      const why = { swap: 'x、y 放反了：x 坐標要放在 (x − □)，y 坐標要放在 y − □。', psign: '正負號錯了：減掉負數要寫成加，例如 x − (−3) = x + 3。', other: '再對一次題目給的坐標。' }[e];
+      const need = refs.map(([x, y]) => `(${M(x)}, ${M(y)})`).join(' 或 ');
+      return { ok: false, err: e, noShot: true, line, k, msg: `箭射不出來！咒語要用怪物的坐標 ${need}，你寫的是 (${M(px)}, ${M(py)})。<br>${why}` };
     }
     let e = se;
-    if (!e) { // 斜率對，點不在線上
-      if (px === ry && py === rx) e = 'swap';
-      else if ((px === -rx && py === ry) || (px === rx && py === -ry) || (px === -rx && py === -ry)) e = 'psign';
-      else e = 'other';
-    }
+    if (!e) e = kind(); // 斜率對，點不在線上
     return { ok: false, err: e, line, k, msg: errMsg(e, P) };
   }
   if (P.lv === 4) {
@@ -175,11 +167,11 @@ function errMsg(e, P) {
   return {
     inv: '箭飛得太陡（或太平）了：斜率是「上下 ÷ 左右」，你把分子分母放反了。',
     sign: '箭往反方向偏了：斜率的正負號錯了。往右走時，往上是正、往下是負。',
-    swap: '咒語的出發點不在弓箭手身上：x 坐標要放在 (x − □)，y 坐標要放在 y − □。',
+    swap: '咒語的點不是怪物的坐標：x 坐標要放在 (x − □)，y 坐標要放在 y − □。',
     psign: '出發點的正負號錯了：點是 (−3, 2) 時，要寫 x − (−3)，也就是 x + 3。',
     coef: '大招方向錯了：x 和 y 的係數比不對。先兩邊同乘分母，再把每一項乘開。',
-    cnst: '方向對了，但沒有通過弓箭手：常數項錯了。檢查移項有沒有變號、分配律有沒有乘到每一項。',
-    other: '沒有射中，再看一次弓箭手的位置和斜率。'
+    cnst: '方向對了，但沒有通過魔王：常數項錯了。檢查移項有沒有變號、分配律有沒有乘到每一項。',
+    other: '沒有射中，再看一次怪物的坐標和斜率。'
   }[e] || '沒有射中。';
 }
 
@@ -211,13 +203,13 @@ function demoSteps(P) {
     s.push(`咒語：<b>${pointSlopeTxt(px, py, m)}</b>`); return s;
   }
   if (P.lv === 3) {
-    const [bx, by] = P.targets[0];
-    return [`弓箭手 A${A}，怪物 B(${M(bx)}, ${M(by)})。`, `斜率 m = (y_B − y_A) ÷ (x_B − x_A) = (${M(by)} − ${ay < 0 ? '(' + M(ay) + ')' : ay}) ÷ (${M(bx)} − ${ax < 0 ? '(' + M(ax) + ')' : ax}) = ${M(by - ay)} ÷ ${M(bx - ax)} = <b>${fhtml(m)}</b>`,
-      `兩個減法的順序要一樣（都是 B 減 A）。`, `用 A 點寫點斜式：<b>${pointSlopeTxt(ax, ay, m)}</b>`];
+    const [[bx, by], [cx, cy]] = P.targets, p = v => v < 0 ? '(' + M(v) + ')' : v;
+    return [`怪物 B(${M(bx)}, ${M(by)})，怪物 C(${M(cx)}, ${M(cy)})。`, `斜率 m = (y_C − y_B) ÷ (x_C − x_B) = (${M(cy)} − ${p(by)}) ÷ (${M(cx)} − ${p(bx)}) = ${M(cy - by)} ÷ ${M(cx - bx)} = <b>${fhtml(m)}</b>`,
+      `兩個減法的順序要一樣（都是 C 減 B）。`, `用 B 點寫點斜式：<b>${pointSlopeTxt(bx, by, m)}</b>（用 C 點也可以）`];
   }
-  const ans = answerOf(P);
-  return [`點斜式：${pointSlopeTxt(ax, ay, m)}`, `兩邊同乘分母 ${m.d}：${m.d}(y ${ay < 0 ? '+ ' + (-ay) : '− ' + ay}) = ${M(m.n)}(x ${ax < 0 ? '+ ' + (-ax) : '− ' + ax})`,
-    `乘開：${lin2(0, m.d, -m.d * ay)} = ${lin2(m.n, 0, -m.n * ax)}`, `全部移到左邊，x 的係數用正的：<b>${genTxt(ans.a, ans.b, ans.c)}</b>`];
+  const ans = answerOf(P), [qx, qy] = P.ref || [ax, ay]; // 魔王的坐標
+  return [`點斜式：${pointSlopeTxt(qx, qy, m)}`, `兩邊同乘分母 ${m.d}：${m.d}(y ${qy < 0 ? '+ ' + (-qy) : '− ' + qy}) = ${M(m.n)}(x ${qx < 0 ? '+ ' + (-qx) : '− ' + qx})`,
+    `乘開：${lin2(0, m.d, -m.d * qy)} = ${lin2(m.n, 0, -m.n * qx)}`, `全部移到左邊，x 的係數用正的：<b>${genTxt(ans.a, ans.b, ans.c)}</b>`];
 }
 function lin2(a, b, c) { const t = []; if (a) t.push((a === 1 ? '' : a === -1 ? '−' : M(a)) + 'x'); if (b) t.push((t.length ? (b > 0 ? ' + ' : ' − ') : (b < 0 ? '−' : '')) + (Math.abs(b) === 1 ? '' : Math.abs(b)) + 'y'); if (c || !t.length) t.push((t.length ? (c >= 0 ? ' + ' : ' − ') : (c < 0 ? '−' : '')) + Math.abs(c)); return t.join(''); }
 function genTxt(a, b, c) { return lin2(a, b, c) + ' = 0'; }
