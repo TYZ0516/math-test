@@ -113,7 +113,7 @@ function tryGen(lv, round) {
 /* ---------- 判定 ----------
    lv0：{rise, run, m:'文字'}（箭照學生填的斜率飛）
    lv1–3：{s1:'−'|'+', n1, m:'文字', s2, n2}  → y s1 n1 = m(x s2 n2)
-   lv4：{a, b, c} → ax + by + c = 0 */
+   lv4：{sa, a, sb, b, sc, c}（sa 等是 '+' 或 '−'，a、b、c 填正整數）→ ±a x ± b y ± c = 0 */
 function judge(P, A) {
   const truth = { px: P.ax, py: P.ay, m: P.m };
   if (P.lv === 0) {
@@ -150,8 +150,10 @@ function judge(P, A) {
     return { ok: false, err: e, line, k, msg: errMsg(e, P) };
   }
   if (P.lv === 4) {
-    const a = parseInt0(A.a), b = parseInt0(A.b), c = parseInt0(A.c);
-    if (a === null || b === null || c === null) return { ok: false, retry: true, msg: 'a、b、c 都要填整數（沒有的項填 0）。' };
+    const raw = [A.a, A.b, A.c].map(parseInt0);
+    if (raw.some(v => v === null)) return { ok: false, retry: true, msg: '三個空格都要填整數（沒有的項填 0）。' };
+    if (raw.some(v => v < 0)) return { ok: false, retry: true, msg: '空格裡不用打負號，按前面的 + / − 按鈕切換正負號。' };
+    const [a, b, c] = raw.map((v, i) => ([A.sa, A.sb, A.sc][i] === '−' ? -v : v)); // 正負號由按鈕決定
     if (b === 0) return { ok: false, err: 'coef', msg: errMsg('coef', P), line: null };
     const k = fr(-a, b), lineObj = { k, b0: fr(-c, b) }; // ax + by + c = 0 → y = (−a/b)x + (−c/b)
     const se = !feq(k, P.m);
@@ -188,7 +190,8 @@ function answerOf(P) {
   if (P.lv === 0) return { rise: P.m.n * (P.targets[0][0] - P.ax) / P.m.d, run: P.targets[0][0] - P.ax, m: ftxt(P.m).replace('−', '-') };
   if (P.lv <= 3) { const [rx, ry] = P.ref || [P.ax, P.ay]; return { s1: ry < 0 ? '+' : '−', n1: Math.abs(ry), m: ftxt(P.m).replace('−', '-'), s2: rx < 0 ? '+' : '−', n2: Math.abs(rx) }; }
   const a = P.m.n, b = -P.m.d, c = P.m.d * P.ay - P.m.n * P.ax; const s = a < 0 ? -1 : 1;
-  return { a: s * a, b: s * b, c: s * c };
+  const sg = v => (v < 0 ? '−' : '+');
+  return { sa: sg(s * a), a: Math.abs(a), sb: sg(s * b), b: Math.abs(b), sc: sg(s * c), c: Math.abs(c) };
 }
 function demoSteps(P) {
   const { ax, ay, m } = P, [tx, ty] = P.targets[0];

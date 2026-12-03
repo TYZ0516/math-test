@@ -150,7 +150,7 @@ function showMap() {
 function startLevel(i) { lv = i; round = 0; st.cur = i; st.lv[i] = st.lv[i] || { stars: 0, done: false }; st.lv[i].stars = 0; persist();
   banner(`第 ${i + 1} 關・${A.LEVELS[i].name}`, A.LEVELS[i].sub, newRound); }
 function newRound() { P = A.gen(lv, round); triedThis = false; busy = false; ans = initAns(); demoK = 0; draw(); }
-function initAns() { if (lv === 0) return { rise: 0, run: 1, m: '' }; if (lv <= 3) return { s1: '−', n1: '', m: '', s2: '−', n2: '' }; return { a: '', b: '', c: '' }; }
+function initAns() { if (lv === 0) return { rise: 0, run: 1, m: '' }; if (lv <= 3) return { s1: '−', n1: '', m: '', s2: '−', n2: '' }; return { sa: '+', a: '', sb: '+', b: '', sc: '+', c: '' }; }
 
 function boardSVG(extra = '', shot = null) {
   const L = A.LEVELS[lv]; let g = A.gridSVG();
@@ -184,8 +184,9 @@ function inputHTML() {
   if (lv <= 3) return `<div class="eq">y <button class="sg" data-s="s1">${ans.s1}</button><input id="n1" inputmode="numeric" value="${esc(ans.n1)}" aria-label="y 後面的數">
     = <input id="mm" class="m" value="${esc(ans.m)}" placeholder="斜率" aria-label="斜率">( x <button class="sg" data-s="s2">${ans.s2}</button><input id="n2" inputmode="numeric" value="${esc(ans.n2)}" aria-label="x 後面的數"> )</div>
     <div class="sub">斜率可以寫 2、-3、-2/3；按 − / + 可以切換符號</div>`;
-  return `<div class="eq"><input id="ia" value="${esc(ans.a)}" aria-label="a">x + <input id="ib" value="${esc(ans.b)}" aria-label="b">y + <input id="ic" value="${esc(ans.c)}" aria-label="c"> = 0</div>
-    <div class="sub">係數是負的就直接打負號，例如 -4；沒有的項填 0</div>`;
+  const term = (s, k, lab) => `<button class="sg" data-s="${s}">${ans[s]}</button><input id="i${k}" inputmode="numeric" value="${esc(ans[k])}" aria-label="${lab}">`;
+  return `<div class="eq">${term('sa', 'a', 'x 的係數')}x ${term('sb', 'b', 'y 的係數')}y ${term('sc', 'c', '常數項')} = 0</div>
+    <div class="sub">按 + / − 切換正負號，空格只填數字；沒有的項填 0</div>`;
 }
 function draw(shot, fb) {
   const L = A.LEVELS[lv];
@@ -294,7 +295,7 @@ function bindTeach() {
   app.querySelectorAll('[data-tl]').forEach(b => b.onclick = () => { lv = +b.dataset.tl; round = 0; newRound(); });
   $('#tnew').onclick = () => newRound();
   if ($('#dnext')) $('#dnext').onclick = () => { readInputs(); demoK++; draw(); };
-  if ($('#dfill')) $('#dfill').onclick = () => { ans = Object.assign(initAns(), A.answerOf(P)); if (ans.n1 !== undefined) { ans.n1 = String(ans.n1); ans.n2 = String(ans.n2); } busy = false; draw(); };
+  if ($('#dfill')) $('#dfill').onclick = () => { ans = Object.assign(initAns(), A.answerOf(P)); ['n1', 'n2', 'a', 'b', 'c'].forEach(k => { if (typeof ans[k] === 'number') ans[k] = String(ans[k]); }); busy = false; draw(); };
 }
 }
 </script>
