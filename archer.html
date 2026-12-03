@@ -163,14 +163,15 @@ function boardSVG(extra = '', shot = null) {
   g += shot || '';
   P.targets.forEach(([x, y], k) => { g += `<g class="${shot ? '' : 'mon'}" id="mon${k}">${A.sprite(L.monster, A.X(x), A.Y(y), lv === 4 ? 36 : 26)}</g>`;
     if (lv === 3 && k === 0) g += `<text x="${A.X(x) + 14}" y="${A.Y(y) - 12}" fill="#ffd166" font-size="13" font-weight="700">B(${A.M(x)}, ${A.M(y)})</text>`;
-    if (lv === 0) g += `<text x="${A.X(x)}" y="${A.Y(y) - 17}" fill="#ffd166" font-size="13" font-weight="700" text-anchor="middle">(${A.M(x)}, ${A.M(y)})</text>`; });
-  g += A.sprite('archer', A.X(P.ax), A.Y(P.ay), 26) + `<text x="${A.X(P.ax) - 14}" y="${A.Y(P.ay) - 14}" fill="#5ad17a" font-size="13" font-weight="700" text-anchor="middle">${lv === 3 ? 'A' : ''}(${A.M(P.ax)}, ${A.M(P.ay)})</text>`;
+    if (lv === 0 || lv === 1) g += `<text x="${A.X(x)}" y="${A.Y(y) - 17}" fill="#ffd166" font-size="13" font-weight="700" text-anchor="middle">(${A.M(x)}, ${A.M(y)})</text>`; });
+  g += A.sprite('archer', A.X(P.ax), A.Y(P.ay), 26) + (lv === 1 ? '' : `<text x="${A.X(P.ax) - 14}" y="${A.Y(P.ay) - 14}" fill="#5ad17a" font-size="13" font-weight="700" text-anchor="middle">${lv === 3 ? 'A' : ''}(${A.M(P.ax)}, ${A.M(P.ay)})</text>`);
   return `<svg viewBox="0 0 ${A.S} ${A.S}" xmlns="http://www.w3.org/2000/svg">${g}${extra}</svg>`;
 }
 function infoHTML() {
   const pt = `(${A.M(P.ax)}, ${A.M(P.ay)})`;
   if (lv === 0) { const [tx, ty] = P.targets[0]; return `弓箭手在 <b>${pt}</b>，怪物在 <b>(${A.M(tx)}, ${A.M(ty)})</b>。調整「向右」和「上下」的格數，讓藍色虛線的終點落在怪物身上，再自己算出斜率：`; }
-  if (lv <= 2) return `弓箭手在 <b>${pt}</b>，斜率 <b>m = ${A.fhtml(P.m)}</b>。寫出點斜式咒語：`;
+  if (lv === 1) { const [tx, ty] = P.ref; return `怪物在 <b>(${A.M(tx)}, ${A.M(ty)})</b>，斜率 <b>m = ${A.fhtml(P.m)}</b>。用怪物的坐標寫出點斜式咒語，箭就會射向牠：`; }
+  if (lv === 2) return `弓箭手在 <b>${pt}</b>，斜率 <b>m = ${A.fhtml(P.m)}</b>。寫出點斜式咒語：`;
   if (lv === 3) { const [bx, by] = P.targets[0]; return `弓箭手在 <b>A${pt}</b>，怪物在 <b>B(${A.M(bx)}, ${A.M(by)})</b>。先算斜率，再寫出點斜式，一箭射穿兩隻怪物：`; }
   return `咒語：<b>${A.pointSlopeTxt(P.ax, P.ay, P.m)}</b><br>化成一般式 <b>ax + by + c = 0</b>（a、b、c 都是整數）才能發動大招：`;
 }
@@ -224,8 +225,11 @@ function fire() {
   let pts = null, ring = '';
   const col = J.ok ? '#ffd166' : '#ff6b6b';
   if (lv === 4) pts = J.gen ? A.fullLine(J.gen.k, J.gen.b0) : null;
-  else { const Lr = J.line, dir = P.targets[0][0] >= P.ax ? 1 : -1; pts = A.clipRay(Lr.px, Lr.py, Lr.m, dir);
-    if (lv >= 1 && (Lr.px !== P.ax || Lr.py !== P.ay)) ring = `<circle cx="${A.X(Lr.px)}" cy="${A.Y(Lr.py)}" r="9" fill="none" stroke="${col}" stroke-width="2" stroke-dasharray="3 3"/>`; }
+  else { const Lr = J.line, dir = P.targets[0][0] >= P.ax ? 1 : -1;
+    if (lv === 1) { const k = Lr.m.n / Lr.m.d; pts = A.clipRay(P.ax, Lr.py + k * (P.ax - Lr.px), Lr.m, dir); } // 唸咒語：箭從弓箭手那一直排射出
+    else pts = A.clipRay(Lr.px, Lr.py, Lr.m, dir);
+    const [rx, ry] = P.ref || [P.ax, P.ay];
+    if (lv >= 1 && (Lr.px !== rx || Lr.py !== ry) && !(lv === 1 && J.ok)) ring = `<circle cx="${A.X(Lr.px)}" cy="${A.Y(Lr.py)}" r="9" fill="none" stroke="${col}" stroke-width="2" stroke-dasharray="3 3"/>`; }
   // 紀錄
   st.tries = (st.tries || 0) + 1;
   if (J.ok) { st.ok = (st.ok || 0) + 1; if (!triedThis && !TEACH) st.lv[lv].stars = (st.lv[lv].stars || 0) + 1; }

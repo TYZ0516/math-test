@@ -81,7 +81,13 @@ function tryGen(lv, round) {
   if (lv === 1 || lv === 2) { // 唸咒語：弓箭手在第一象限；負號陷阱：至少一個坐標是負的
     const m = round === 2 ? slopeFor(lv + round, true) : fr((round % 2 ? -1 : 1) * ri(1, 3));
     let ax, ay;
-    if (lv === 1) { ax = ri(1, 5); ay = ri(1, 5); if (ax === ay) return null; }
+    if (lv === 1) { // 唸咒語：點坐標用怪物的位置（第一象限、x≠y），弓箭手站在同一條直線上
+      const tx = ri(1, 6), ty = ri(1, 6); if (tx === ty) return null;
+      const u = m.d === 1 ? 2 : 1, k = pick([-2, -1, 1, 2]);
+      ax = tx - m.d * u * k; ay = ty - m.n * u * k;
+      if (!inB(ax, ay) || Math.abs(ax - tx) < 2) return null;
+      return { lv, ax, ay, m, targets: [[tx, ty]], ref: [tx, ty] };
+    }
     else if (round === 0) { ax = -ri(1, 5); ay = -ri(1, 5); }
     else if (round === 1) { ax = -ri(1, 5); ay = ri(1, 5); }
     else { ax = ri(1, 5); ay = -ri(1, 5); }
@@ -130,14 +136,15 @@ function judge(P, A) {
     const py = A.s1 === '+' ? -n1 : n1, px = A.s2 === '+' ? -n2 : n2; // y − py = k(x − px)
     const line = { px, py, m: k };
     const se = slopeErr(k, P.m);
+    const [rx, ry] = P.ref || [P.ax, P.ay]; // 題目給的點：唸咒語是怪物，其他關是弓箭手
     if (!se && onLine(truth, px, py)) {
-      const own = px === P.ax && py === P.ay;
+      const own = px === rx && py === ry;
       return { ok: true, line, k, msg: own ? '命中！' : `命中！你用的是 (${M(px)}, ${M(py)}) 這一點，它也在這條直線上，所以是同一條線。` };
     }
     let e = se;
     if (!e) { // 斜率對，點不在線上
-      if (px === P.ay && py === P.ax) e = 'swap';
-      else if ((px === -P.ax && py === P.ay) || (px === P.ax && py === -P.ay) || (px === -P.ax && py === -P.ay)) e = 'psign';
+      if (px === ry && py === rx) e = 'swap';
+      else if ((px === -rx && py === ry) || (px === rx && py === -ry) || (px === -rx && py === -ry)) e = 'psign';
       else e = 'other';
     }
     return { ok: false, err: e, line, k, msg: errMsg(e, P) };
@@ -179,7 +186,7 @@ function pointSlopeTxt(px, py, m) {
 }
 function answerOf(P) {
   if (P.lv === 0) return { rise: P.m.n * (P.targets[0][0] - P.ax) / P.m.d, run: P.targets[0][0] - P.ax, m: ftxt(P.m).replace('−', '-') };
-  if (P.lv <= 3) return { s1: P.ay < 0 ? '+' : '−', n1: Math.abs(P.ay), m: ftxt(P.m).replace('−', '-'), s2: P.ax < 0 ? '+' : '−', n2: Math.abs(P.ax) };
+  if (P.lv <= 3) { const [rx, ry] = P.ref || [P.ax, P.ay]; return { s1: ry < 0 ? '+' : '−', n1: Math.abs(ry), m: ftxt(P.m).replace('−', '-'), s2: rx < 0 ? '+' : '−', n2: Math.abs(rx) }; }
   const a = P.m.n, b = -P.m.d, c = P.m.d * P.ay - P.m.n * P.ax; const s = a < 0 ? -1 : 1;
   return { a: s * a, b: s * b, c: s * c };
 }
@@ -193,9 +200,10 @@ function demoSteps(P) {
       `斜率 m = 上下 ÷ 左右 = ${M(rise)} ÷ ${run} = <b>${fhtml(m)}</b>`];
   }
   if (P.lv <= 2) {
-    const s = [`點斜式：y − y₀ = m(x − x₀)，(x₀, y₀) 是弓箭手的位置。`, `代入 x₀ = ${M(ax)}、y₀ = ${M(ay)}、m = ${fhtml(m)}：y − ${ay < 0 ? '(' + M(ay) + ')' : ay} = ${fhtml(m)}(x − ${ax < 0 ? '(' + M(ax) + ')' : ax})`];
-    if (ax < 0 || ay < 0) s.push(`減掉負數 = 加上正數：${ay < 0 ? `y − (${M(ay)}) = y + ${-ay}` : ''}${ay < 0 && ax < 0 ? '，' : ''}${ax < 0 ? `x − (${M(ax)}) = x + ${-ax}` : ''}`);
-    s.push(`咒語：<b>${pointSlopeTxt(ax, ay, m)}</b>`); return s;
+    const [px, py] = P.ref || [ax, ay], who = P.ref ? '怪物' : '弓箭手';
+    const s = [`點斜式：y − y₀ = m(x − x₀)，(x₀, y₀) 是${who}的位置。`, `代入 x₀ = ${M(px)}、y₀ = ${M(py)}、m = ${fhtml(m)}：y − ${py < 0 ? '(' + M(py) + ')' : py} = ${fhtml(m)}(x − ${px < 0 ? '(' + M(px) + ')' : px})`];
+    if (px < 0 || py < 0) s.push(`減掉負數 = 加上正數：${py < 0 ? `y − (${M(py)}) = y + ${-py}` : ''}${py < 0 && px < 0 ? '，' : ''}${px < 0 ? `x − (${M(px)}) = x + ${-px}` : ''}`);
+    s.push(`咒語：<b>${pointSlopeTxt(px, py, m)}</b>`); return s;
   }
   if (P.lv === 3) {
     const [bx, by] = P.targets[0];
