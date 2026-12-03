@@ -108,15 +108,20 @@ function tryGen(lv, round) {
 }
 
 /* ---------- 判定 ----------
-   lv0：{rise, run}
+   lv0：{rise, run, m:'文字'}（箭照學生填的斜率飛）
    lv1–3：{s1:'−'|'+', n1, m:'文字', s2, n2}  → y s1 n1 = m(x s2 n2)
    lv4：{a, b, c} → ax + by + c = 0 */
 function judge(P, A) {
   const truth = { px: P.ax, py: P.ay, m: P.m };
   if (P.lv === 0) {
     const rise = +A.rise, run = +A.run; if (!run) return { ok: false, msg: '向右至少要走 1 格。', retry: true };
-    const k = fr(rise, run); const line = { px: P.ax, py: P.ay, m: k }; const e = slopeErr(k, P.m);
-    return { ok: !e, err: e, line, k, msg: e ? errMsg(e, P) : `命中！斜率 m = ${ftxt(P.m)}` };
+    const k = parseFrac(A.m);
+    if (!k) return { ok: false, retry: true, msg: '先數格子，再自己算斜率填進去，例如 2、-3、-2/3。' };
+    const aimed = onLine(truth, P.ax + run, P.ay + rise); // 藍色虛線的終點有沒有落在這條直線上
+    const line = { px: P.ax, py: P.ay, m: k }; const e = slopeErr(k, P.m);
+    if (!e) return { ok: true, line, k, msg: `命中！斜率 m = ${ftxt(P.m)}` + (aimed ? '' : '<br>（藍色虛線沒有對準怪物，下次記得先對準再算。）') };
+    const hint = aimed ? '格子數對了，再算一次：斜率 = 上下 ÷ 左右。' : '先把藍色虛線的終點移到怪物身上，再數格子算斜率。';
+    return { ok: false, err: e, line, k, msg: errMsg(e, P) + '<br>' + hint };
   }
   if (P.lv >= 1 && P.lv <= 3) {
     const k = parseFrac(A.m), n1 = parseInt0(A.n1), n2 = parseInt0(A.n2);
@@ -173,7 +178,7 @@ function pointSlopeTxt(px, py, m) {
   return `${ys} = ${fhtml(m)}(${xs})`;
 }
 function answerOf(P) {
-  if (P.lv === 0) return { rise: P.m.n * (P.targets[0][0] - P.ax) / P.m.d, run: P.targets[0][0] - P.ax };
+  if (P.lv === 0) return { rise: P.m.n * (P.targets[0][0] - P.ax) / P.m.d, run: P.targets[0][0] - P.ax, m: ftxt(P.m).replace('−', '-') };
   if (P.lv <= 3) return { s1: P.ay < 0 ? '+' : '−', n1: Math.abs(P.ay), m: ftxt(P.m).replace('−', '-'), s2: P.ax < 0 ? '+' : '−', n2: Math.abs(P.ax) };
   const a = P.m.n, b = -P.m.d, c = P.m.d * P.ay - P.m.n * P.ax; const s = a < 0 ? -1 : 1;
   return { a: s * a, b: s * b, c: s * c };

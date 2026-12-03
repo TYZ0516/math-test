@@ -147,7 +147,7 @@ function showMap() {
 function startLevel(i) { lv = i; round = 0; st.cur = i; st.lv[i] = st.lv[i] || { stars: 0, done: false }; st.lv[i].stars = 0; persist();
   banner(`第 ${i + 1} 關・${A.LEVELS[i].name}`, A.LEVELS[i].sub, newRound); }
 function newRound() { P = A.gen(lv, round); triedThis = false; busy = false; ans = initAns(); demoK = 0; draw(); }
-function initAns() { if (lv === 0) return { rise: 0, run: 1 }; if (lv <= 3) return { s1: '−', n1: '', m: '', s2: '−', n2: '' }; return { a: '', b: '', c: '' }; }
+function initAns() { if (lv === 0) return { rise: 0, run: 1, m: '' }; if (lv <= 3) return { s1: '−', n1: '', m: '', s2: '−', n2: '' }; return { a: '', b: '', c: '' }; }
 
 function boardSVG(extra = '', shot = null) {
   const L = A.LEVELS[lv]; let g = A.gridSVG();
@@ -159,13 +159,14 @@ function boardSVG(extra = '', shot = null) {
   }
   g += shot || '';
   P.targets.forEach(([x, y], k) => { g += `<g class="${shot ? '' : 'mon'}" id="mon${k}">${A.sprite(L.monster, A.X(x), A.Y(y), lv === 4 ? 36 : 26)}</g>`;
-    if (lv === 3 && k === 0) g += `<text x="${A.X(x) + 14}" y="${A.Y(y) - 12}" fill="#ffd166" font-size="13" font-weight="700">B(${A.M(x)}, ${A.M(y)})</text>`; });
+    if (lv === 3 && k === 0) g += `<text x="${A.X(x) + 14}" y="${A.Y(y) - 12}" fill="#ffd166" font-size="13" font-weight="700">B(${A.M(x)}, ${A.M(y)})</text>`;
+    if (lv === 0) g += `<text x="${A.X(x)}" y="${A.Y(y) - 17}" fill="#ffd166" font-size="13" font-weight="700" text-anchor="middle">(${A.M(x)}, ${A.M(y)})</text>`; });
   g += A.sprite('archer', A.X(P.ax), A.Y(P.ay), 26) + `<text x="${A.X(P.ax) - 14}" y="${A.Y(P.ay) - 14}" fill="#5ad17a" font-size="13" font-weight="700" text-anchor="middle">${lv === 3 ? 'A' : ''}(${A.M(P.ax)}, ${A.M(P.ay)})</text>`;
   return `<svg viewBox="0 0 ${A.S} ${A.S}" xmlns="http://www.w3.org/2000/svg">${g}${extra}</svg>`;
 }
 function infoHTML() {
   const pt = `(${A.M(P.ax)}, ${A.M(P.ay)})`;
-  if (lv === 0) return `弓箭手在 <b>${pt}</b>。調整「向右」和「上下」的格數，讓藍色虛線的終點落在怪物身上。`;
+  if (lv === 0) { const [tx, ty] = P.targets[0]; return `弓箭手在 <b>${pt}</b>，怪物在 <b>(${A.M(tx)}, ${A.M(ty)})</b>。調整「向右」和「上下」的格數，讓藍色虛線的終點落在怪物身上，再自己算出斜率：`; }
   if (lv <= 2) return `弓箭手在 <b>${pt}</b>，斜率 <b>m = ${A.fhtml(P.m)}</b>。寫出點斜式咒語：`;
   if (lv === 3) { const [bx, by] = P.targets[0]; return `弓箭手在 <b>A${pt}</b>，怪物在 <b>B(${A.M(bx)}, ${A.M(by)})</b>。先算斜率，再寫出點斜式，一箭射穿兩隻怪物：`; }
   return `咒語：<b>${A.pointSlopeTxt(P.ax, P.ay, P.m)}</b><br>化成一般式 <b>ax + by + c = 0</b>（a、b、c 都是整數）才能發動大招：`;
@@ -173,7 +174,8 @@ function infoHTML() {
 function inputHTML() {
   if (lv === 0) return `<div class="step"><span>向右</span><span class="ctl"><button class="pm" data-k="run" data-d="-1">−</button><b>${ans.run} 格</b><button class="pm" data-k="run" data-d="1">＋</button></span></div>
     <div class="step"><span>上下</span><span class="ctl"><button class="pm" data-k="rise" data-d="-1">−</button><b>${ans.rise > 0 ? '往上 ' + ans.rise : ans.rise < 0 ? '往下 ' + (-ans.rise) : '0'} 格</b><button class="pm" data-k="rise" data-d="1">＋</button></span></div>
-    <div class="slope">斜率 m = 上下 ÷ 左右 = ${A.M(ans.rise)} ÷ ${ans.run} = <b style="color:var(--gold)">${A.fhtml(A.fr(ans.rise, ans.run))}</b></div>`;
+    <div class="eq" style="font-size:19px">斜率 m = 上下 ÷ 左右 = <input id="mm" class="m" value="${esc(ans.m)}" placeholder="?" aria-label="斜率"></div>
+    <div class="sub">自己算好填進去，可以寫 2、-3、-2/3</div>`;
   if (lv <= 3) return `<div class="eq">y <button class="sg" data-s="s1">${ans.s1}</button><input id="n1" inputmode="numeric" value="${esc(ans.n1)}" aria-label="y 後面的數">
     = <input id="mm" class="m" value="${esc(ans.m)}" placeholder="斜率" aria-label="斜率">( x <button class="sg" data-s="s2">${ans.s2}</button><input id="n2" inputmode="numeric" value="${esc(ans.n2)}" aria-label="x 後面的數"> )</div>
     <div class="sub">斜率可以寫 2、-3、-2/3；按 − / + 可以切換符號</div>`;
@@ -192,11 +194,12 @@ function draw(shot, fb) {
   bind();
 }
 function readInputs() {
+  if (lv === 0) ans.m = $('#mm').value;
   if (lv >= 1 && lv <= 3) { ans.n1 = $('#n1').value; ans.n2 = $('#n2').value; ans.m = $('#mm').value; }
   if (lv === 4) { ans.a = $('#ia').value; ans.b = $('#ib').value; ans.c = $('#ic').value; }
 }
 function bind() {
-  app.querySelectorAll('.pm').forEach(b => b.onclick = () => { if (busy) return; const k = b.dataset.k, d = +b.dataset.d;
+  app.querySelectorAll('.pm').forEach(b => b.onclick = () => { if (busy) return; readInputs(); const k = b.dataset.k, d = +b.dataset.d;
     if (k === 'run') ans.run = Math.max(1, Math.min(12, ans.run + d)); else ans.rise = Math.max(-12, Math.min(12, ans.rise + d)); draw(); });
   app.querySelectorAll('.sg').forEach(b => b.onclick = () => { if (busy) return; readInputs(); ans[b.dataset.s] = ans[b.dataset.s] === '−' ? '+' : '−'; draw(); });
   if ($('#back')) $('#back').onclick = () => { readInputs(); showMap(); };
@@ -226,7 +229,7 @@ function fire() {
   triedThis = true;
   st.last = { lv, ok: J.ok, err: J.err || null, t: Date.now() };
   persist();
-  const fbH = `<div class="fb ${J.ok ? 'ok' : 'no'}">${J.msg}</div>` + (J.ok ? `<button class="btn w" id="next" style="margin-top:8px">${round + 1 < A.LEVELS[lv].rounds ? '下一隻 →' : lv === 4 ? '擊敗魔王！' : '過關！'}</button>` : '<button class="btn g w" id="again" style="margin-top:8px">修改咒語，再射一次</button>');
+  const fbH = `<div class="fb ${J.ok ? 'ok' : 'no'}">${J.msg}</div>` + (J.ok ? `<button class="btn w" id="next" style="margin-top:8px">${round + 1 < A.LEVELS[lv].rounds ? '下一隻 →' : lv === 4 ? '擊敗魔王！' : '過關！'}</button>` : `<button class="btn g w" id="again" style="margin-top:8px">${lv === 0 ? '重新瞄準' : '修改咒語'}，再射一次</button>`);
   draw(shot, fbH);
   P.targets.forEach((t, k) => { const el = $('#mon' + k); if (el) el.classList.add(J.ok ? 'dead' : 'dodge'); });
   $('#fire').disabled = true;
