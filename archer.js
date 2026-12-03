@@ -46,7 +46,7 @@ const LEVELS = [
   { name: '唸咒語', sub: '寫出點斜式', rounds: 3, monster: 'bat' },
   { name: '負號陷阱', sub: '怪物站在負坐標', rounds: 3, monster: 'skeleton' },
   { name: '一箭雙鵰', sub: '兩點求直線', rounds: 3, monster: 'ghost' },
-  { name: '魔王', sub: '化成一般式 ax + by + c = 0', rounds: 3, monster: 'dragon' }
+  { name: '魔王', sub: '自己寫點斜式，化成一般式 ax + by + c = 0', rounds: 4, monster: 'dragon' }
 ];
 
 /* 一條直線：通過 (px, py)、斜率 m（分數） */
@@ -98,12 +98,15 @@ function tryGen(lv, round) {
     if (!inB(bx, by) || !inB(cx, cy)) return null;
     return { lv, ax, ay, m, targets: [[bx, by], [cx, cy]], ref: [bx, by], refs: [[bx, by], [cx, cy]] };
   }
-  if (lv === 4) { // 魔王：給魔王的坐標和分數斜率，化成一般式；弓箭手站在同一直線上
-    const sgn = round % 2 === 0 ? -1 : 1; const [a, b] = pick([[2, 3], [3, 4], [1, 2], [3, 2], [2, 5], [4, 3], [1, 3]]);
+  if (lv === 4) { // 魔王：學生自己寫點斜式再化成一般式；弓箭手站在同一直線上
+    // 偶數回合給「斜率＋魔王坐標」，奇數回合給「弓箭手＋魔王坐標」（要先自己算斜率）
+    const mode = round % 2 === 0 ? 'slope' : 'two', sgn = round < 2 ? -1 : 1;
+    const [a, b] = pick([[2, 3], [3, 4], [1, 2], [3, 2], [2, 5], [4, 3], [1, 3]]);
     const m = fr(sgn * a, b); const tx = ri(-4, 4), ty = ri(-4, 4); if (tx === 0 || ty === 0) return null;
-    const ax = tx + m.d * (tx > 0 ? -1 : 1), ay = ty + m.n * (tx > 0 ? -1 : 1);
-    if (!inB(ax, ay)) return null;
-    return { lv, ax, ay, m, targets: [[tx, ty]], ref: [tx, ty] };
+    const k = (tx > 0 ? -1 : 1) * (mode === 'two' ? ri(1, 2) : 1);
+    const ax = tx + m.d * k, ay = ty + m.n * k;
+    if (!inB(ax, ay) || (mode === 'two' && (ax === 0 || ay === 0))) return null;
+    return { lv, ax, ay, m, mode, targets: [[tx, ty]], ref: [tx, ty] };
   }
 }
 
@@ -160,7 +163,7 @@ function judge(P, A) {
       return { ok: true, gen: lineObj, msg: '大招命中！' + note };
     }
     const e = se ? 'coef' : 'cnst';
-    return { ok: false, err: e, gen: lineObj, msg: errMsg(e, P) };
+    return { ok: false, err: e, gen: lineObj, msg: errMsg(e, P) + (e === 'coef' && P.mode === 'two' ? '<br>也檢查一下斜率：(魔王的 y − 弓箭手的 y) ÷ (魔王的 x − 弓箭手的 x)。' : '') };
   }
 }
 function errMsg(e, P) {
@@ -207,8 +210,11 @@ function demoSteps(P) {
     return [`怪物 B(${M(bx)}, ${M(by)})，怪物 C(${M(cx)}, ${M(cy)})。`, `斜率 m = (y_C − y_B) ÷ (x_C − x_B) = (${M(cy)} − ${p(by)}) ÷ (${M(cx)} − ${p(bx)}) = ${M(cy - by)} ÷ ${M(cx - bx)} = <b>${fhtml(m)}</b>`,
       `兩個減法的順序要一樣（都是 C 減 B）。`, `用 B 點寫點斜式：<b>${pointSlopeTxt(bx, by, m)}</b>（用 C 點也可以）`];
   }
-  const ans = answerOf(P), [qx, qy] = P.ref || [ax, ay]; // 魔王的坐標
-  return [`點斜式：${pointSlopeTxt(qx, qy, m)}`, `兩邊同乘分母 ${m.d}：${m.d}(y ${qy < 0 ? '+ ' + (-qy) : '− ' + qy}) = ${M(m.n)}(x ${qx < 0 ? '+ ' + (-qx) : '− ' + qx})`,
+  const ans = answerOf(P), [qx, qy] = P.ref || [ax, ay], p = v => v < 0 ? '(' + M(v) + ')' : v; // 魔王的坐標
+  const pre = P.mode === 'two' ? [`弓箭手 (${M(ax)}, ${M(ay)})，魔王 (${M(qx)}, ${M(qy)})。`,
+    `斜率 m = (魔王的 y − 弓箭手的 y) ÷ (魔王的 x − 弓箭手的 x) = (${M(qy)} − ${p(ay)}) ÷ (${M(qx)} − ${p(ax)}) = ${M(qy - ay)} ÷ ${M(qx - ax)} = <b>${fhtml(m)}</b>`]
+    : [`魔王 (${M(qx)}, ${M(qy)})，斜率 m = ${fhtml(m)}。`];
+  return [...pre, `用魔王的坐標寫點斜式：${pointSlopeTxt(qx, qy, m)}`, `兩邊同乘分母 ${m.d}：${m.d}(y ${qy < 0 ? '+ ' + (-qy) : '− ' + qy}) = ${M(m.n)}(x ${qx < 0 ? '+ ' + (-qx) : '− ' + qx})`,
     `乘開：${lin2(0, m.d, -m.d * qy)} = ${lin2(m.n, 0, -m.n * qx)}`, `全部移到左邊，x 的係數用正的：<b>${genTxt(ans.a, ans.b, ans.c)}</b>`];
 }
 function lin2(a, b, c) { const t = []; if (a) t.push((a === 1 ? '' : a === -1 ? '−' : M(a)) + 'x'); if (b) t.push((t.length ? (b > 0 ? ' + ' : ' − ') : (b < 0 ? '−' : '')) + (Math.abs(b) === 1 ? '' : Math.abs(b)) + 'y'); if (c || !t.length) t.push((t.length ? (c >= 0 ? ' + ' : ' − ') : (c < 0 ? '−' : '')) + Math.abs(c)); return t.join(''); }

@@ -163,7 +163,7 @@ function boardSVG(extra = '', shot = null) {
   g += shot || '';
   P.targets.forEach(([x, y], k) => { g += `<g class="${shot ? '' : 'mon'}" id="mon${k}">${A.sprite(L.monster, A.X(x), A.Y(y), lv === 4 ? 36 : 26)}</g>`;
     g += `<text x="${A.X(x)}" y="${A.Y(y) - (lv === 4 ? 23 : 17)}" fill="#ffd166" font-size="13" font-weight="700" text-anchor="middle">${lv === 3 ? 'BC'[k] : ''}(${A.M(x)}, ${A.M(y)})</text>`; }); // 每一關都標怪物坐標
-  g += A.sprite('archer', A.X(P.ax), A.Y(P.ay), 26) + (lv !== 0 ? '' : `<text x="${A.X(P.ax) - 14}" y="${A.Y(P.ay) - 14}" fill="#5ad17a" font-size="13" font-weight="700" text-anchor="middle">(${A.M(P.ax)}, ${A.M(P.ay)})</text>`);
+  g += A.sprite('archer', A.X(P.ax), A.Y(P.ay), 26) + (lv !== 0 && P.mode !== 'two' ? '' : `<text x="${A.X(P.ax) - 14}" y="${A.Y(P.ay) - 14}" fill="#5ad17a" font-size="13" font-weight="700" text-anchor="middle">(${A.M(P.ax)}, ${A.M(P.ay)})</text>`);
   return `<svg viewBox="0 0 ${A.S} ${A.S}" xmlns="http://www.w3.org/2000/svg">${g}${extra}</svg>`;
 }
 function infoHTML() {
@@ -172,7 +172,9 @@ function infoHTML() {
   const [tx, ty] = P.ref, mp = `<b>(${A.M(tx)}, ${A.M(ty)})</b>`;
   if (lv <= 2) return `怪物在 ${mp}，斜率 <b>m = ${A.fhtml(P.m)}</b>。用怪物的坐標寫出點斜式咒語，箭就會射向牠：`;
   if (lv === 3) { const [cx, cy] = P.targets[1]; return `怪物在 <b>B(${A.M(tx)}, ${A.M(ty)})</b> 和 <b>C(${A.M(cx)}, ${A.M(cy)})</b>。先用兩隻怪物的坐標算斜率，再寫出點斜式，一箭射穿兩隻怪物：`; }
-  return `魔王在 ${mp}，斜率 <b>m = ${A.fhtml(P.m)}</b>。咒語：<b>${A.pointSlopeTxt(tx, ty, P.m)}</b><br>化成一般式 <b>ax + by + c = 0</b>（a、b、c 都是整數）才能發動大招：`;
+  const tail = '<br>用魔王的坐標自己寫出點斜式，再化成一般式 <b>ax + by + c = 0</b>（a、b、c 都是整數）才能發動大招：';
+  if (P.mode === 'two') return `弓箭手在 <b>${pt}</b>，魔王在 ${mp}。先算出斜率，` + tail.slice(4);
+  return `魔王在 ${mp}，斜率 <b>m = ${A.fhtml(P.m)}</b>。` + tail;
 }
 function inputHTML() {
   if (lv === 0) return `<div class="step"><span>向右</span><span class="ctl"><button class="pm" data-k="run" data-d="-1">−</button><b>${ans.run} 格</b><button class="pm" data-k="run" data-d="1">＋</button></span></div>
