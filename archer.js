@@ -139,6 +139,11 @@ function judge(P, A) {
     const [rx, ry] = P.ref || [P.ax, P.ay]; // 題目給的點：唸咒語是怪物，其他關是弓箭手
     if (!se && onLine(truth, px, py)) {
       const own = px === rx && py === ry;
+      if (!own && P.lv <= 2) { // 唸咒語、負號陷阱：一定要用題目給的點，帶錯點就算剛好在線上也射不出來
+        const e = px === ry && py === rx ? 'swap' : (Math.abs(px) === Math.abs(rx) && Math.abs(py) === Math.abs(ry)) ? 'psign' : 'other';
+        const why = { swap: 'x、y 放反了：x 坐標要放在 (x − □)，y 坐標要放在 y − □。', psign: '正負號錯了：減掉負數要寫成加，例如 x − (−3) = x + 3。', other: '再對一次題目給的坐標。' }[e];
+        return { ok: false, err: e, noShot: true, line, k, msg: `箭射不出來！咒語要用${P.ref ? '怪物' : '弓箭手'}的坐標 (${M(rx)}, ${M(ry)})，你寫的是 (${M(px)}, ${M(py)})。<br>${why}` };
+      }
       return { ok: true, line, k, msg: own ? '命中！' : `命中！你用的是 (${M(px)}, ${M(py)}) 這一點，它也在這條直線上，所以是同一條線。` };
     }
     let e = se;

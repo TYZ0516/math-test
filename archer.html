@@ -229,6 +229,7 @@ function fire() {
     if (lv === 1) { const k = Lr.m.n / Lr.m.d; pts = A.clipRay(P.ax, Lr.py + k * (P.ax - Lr.px), Lr.m, dir); } // 唸咒語：箭從弓箭手那一直排射出
     else pts = A.clipRay(Lr.px, Lr.py, Lr.m, dir);
     const [rx, ry] = P.ref || [P.ax, P.ay];
+    if (J.noShot) pts = null; // 帶錯點：箭射不出來，只圈出寫錯的那一點
     if (lv >= 1 && (Lr.px !== rx || Lr.py !== ry) && !(lv === 1 && J.ok)) ring = `<circle cx="${A.X(Lr.px)}" cy="${A.Y(Lr.py)}" r="9" fill="none" stroke="${col}" stroke-width="2" stroke-dasharray="3 3"/>`; }
   // 紀錄
   st.tries = (st.tries || 0) + 1;
